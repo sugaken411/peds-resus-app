@@ -200,6 +200,17 @@ function syncTimelineDetail(ss, id, timeline) {
   if (all.length > 0) sheet.getRange(2, 1, all.length, headers.length).setValues(all);
 }
 
+// シートに指定した列見出しが無ければ、末尾に新しい列を追加してから
+// 最新のヘッダーマップを返す（既存シートへの後付け列追加用）
+function ensureColumn(sheet, columnName) {
+  var hm = getHeaderMap(sheet);
+  if (hm.hasOwnProperty(columnName)) return hm;
+  var lastCol = Math.max(sheet.getLastColumn(), 1);
+  if (sheet.getMaxColumns() <= lastCol) sheet.insertColumnAfter(lastCol);
+  sheet.getRange(1, lastCol + 1).setValue(columnName);
+  return getHeaderMap(sheet);
+}
+
 function createRowData(headerMap, dataDict) {
   var row = new Array(Object.keys(headerMap).length).fill("");
   for (var key in dataDict) {
@@ -208,19 +219,6 @@ function createRowData(headerMap, dataDict) {
     }
   }
   return row;
-}
-
-// 既存シートに指定の列見出しが無ければ、最終列の右に追加する。
-// 列は見出し名で読み書きしているため末尾追加で既存列の位置は変わらない。
-// ※同名関数を重複定義しないこと（後の定義が勝ち、戻り値の無い版で保存が壊れた前例あり）。
-// 戻り値は最新のヘッダーマップ。
-function ensureColumn(sheet, header) {
-  var hm = getHeaderMap(sheet);
-  if (hm.hasOwnProperty(header)) return hm;
-  var lastCol = Math.max(sheet.getLastColumn(), 1);
-  if (sheet.getMaxColumns() <= lastCol) sheet.insertColumnAfter(lastCol);
-  sheet.getRange(1, lastCol + 1).setValue(header);
-  return getHeaderMap(sheet);
 }
 
 // シートが無ければヘッダー付きで自動作成する（ポータル用シート向け）
