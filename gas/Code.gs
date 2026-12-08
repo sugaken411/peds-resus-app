@@ -205,7 +205,8 @@ function syncTimelineDetail(ss, id, timeline) {
 function ensureColumn(sheet, columnName) {
   var hm = getHeaderMap(sheet);
   if (hm.hasOwnProperty(columnName)) return hm;
-  var lastCol = sheet.getLastColumn();
+  var lastCol = Math.max(sheet.getLastColumn(), 1);
+  if (sheet.getMaxColumns() <= lastCol) sheet.insertColumnAfter(lastCol);
   sheet.getRange(1, lastCol + 1).setValue(columnName);
   return getHeaderMap(sheet);
 }
@@ -218,16 +219,6 @@ function createRowData(headerMap, dataDict) {
     }
   }
   return row;
-}
-
-// 既存シートに指定の列見出しが無ければ、最終列の右に追加する。
-// 列は見出し名で読み書きしているため末尾追加で既存列の位置は変わらない。
-function ensureColumn(sheet, header) {
-  var hm = getHeaderMap(sheet);
-  if (hm.hasOwnProperty(header)) return;
-  var lastCol = Math.max(sheet.getLastColumn(), 1);
-  if (sheet.getMaxColumns() <= lastCol) sheet.insertColumnAfter(lastCol);
-  sheet.getRange(1, lastCol + 1).setValue(header);
 }
 
 // シートが無ければヘッダー付きで自動作成する（ポータル用シート向け）
@@ -344,6 +335,25 @@ function doPost(e) {
       return ContentService.createTextOutput(JSON.stringify({ status: "success" })).setMimeType(ContentService.MimeType.JSON);
     }
 
+    // 事案の論理削除（検索コンソールから）。行は消さず「削除日時」列に日時を入れるだけ。
+    // 復元はシートの「削除日時」セルを空にすればよい。
+    if (parsedPayload.action === "delete_case") {
+      var delId = String(parsedPayload.id || '').trim();
+      if (!delId) throw new Error("要請番号が指定されていません");
+      var delSheet = ss.getSheetByName('事案アーカイブ');
+      if (!delSheet) throw new Error("事案アーカイブが見つかりません");
+      var hmDel = ensureColumn(delSheet, '削除日時');
+      var delData = delSheet.getDataRange().getValues(); var delCount = 0;
+      var delStamp = Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyy/MM/dd HH:mm:ss");
+      for (var dr = 1; dr < delData.length; dr++) {
+        if (String(safeGet(delData[dr], hmDel, '要請番号')) === delId) {
+          delSheet.getRange(dr + 1, hmDel['削除日時'] + 1).setValue(delStamp); delCount++;
+        }
+      }
+      if (delCount === 0) throw new Error("該当する事案が見つかりません");
+      return ContentService.createTextOutput(JSON.stringify({ status: "success", deleted: delCount })).setMimeType(ContentService.MimeType.JSON);
+    }
+
     // 4. 事案アーカイブ検索
     if (parsedPayload.action === "fetch_history") {
       var dbSheet = ss.getSheetByName('事案アーカイブ');
@@ -359,6 +369,7 @@ function doPost(e) {
       var debriefStatusMap = {};
       var debriefDrugsMap = {};
       var debriefTitleMap = {};
+      var debriefStaffMap = {}; // 振り返り側のスタッフ（実対応・参加・記録者）
       try {
         var debriefSheetForStatus = ss.getSheetByName('振り返りアーカイブ');
         if (debriefSheetForStatus) {
@@ -369,6 +380,7 @@ function doPost(e) {
             var dIdS = safeGet(dRowS, hmDebriefStatus, '要請番号');
             var dStatusS = String(safeGet(dRowS, hmDebriefStatus, 'ステータス')).trim();
             if (dIdS) debriefStatusMap[dIdS] = dStatusS === '完了' ? '完了' : '未完了';
+            if (dIdS) { var dStaffS = [safeGet(dRowS, hmDebriefStatus, '実際の対応スタッフ'), safeGet(dRowS, hmDebriefStatus, '参加スタッフ'), safeGet(dRowS, hmDebriefStatus, '記録者')].join(','); debriefStaffMap[dIdS] = dStaffS; }
             if (dIdS) { var dTitleS = String(safeGet(dRowS, hmDebriefStatus, 'タイトル')).trim(); if (dTitleS) debriefTitleMap[dIdS] = dTitleS; }
             if (dIdS) {
               try {
@@ -391,6 +403,7 @@ function doPost(e) {
 
       for (var i = 1; i < data.length; i++) {
         var row = data[i]; var id = safeGet(row, hm, '要請番号'); var rawDate = safeGet(row, hm, '搬入日'); var date = formatDateVal(rawDate); var summary = safeGet(row, hm, '概要・経過'); var keywords = safeGet(row, hm, 'キーワード');
+        if (String(safeGet(row, hm, '削除日時')).trim()) continue; // 論理削除済みは検索に出さない
         var title = debriefTitleMap[id] || '';
         if (sKw && id.indexOf(sKw) === -1 && summary.indexOf(sKw) === -1 && keywords.indexOf(sKw) === -1 && title.indexOf(sKw) === -1) continue;
         // 「搬入日」セルがDate型化されている場合、rawDate(Dateオブジェクト)を
@@ -412,7 +425,8 @@ function doPost(e) {
           id: id, title: title, date: date, age: safeGet(row, hm, '年齢/月齢'), weight: safeGet(row, hm, '計算体重'), sex: safeGet(row, hm, '性別'), summary: summary, keywords: keywords, preTx: safeGet(row, hm, '搬入前処置'), protocol: safeGet(row, hm, '想定シナリオ・薬剤物品詳細'), vitals: safeGet(row, hm, 'バイタル'), pat: safeGet(row, hm, 'PAT'), caseType: safeGet(row, hm, '事案種別'), facility: safeGet(row, hm, '紹介元医療機関'), debriefStatus: debriefStatus,
           roles: { leader: safeGet(row, hm, '統括'), airway: safeGet(row, hm, '気道管理'), cpr: safeGet(row, hm, '胸骨圧迫'), route: safeGet(row, hm, 'ルート・薬剤'), record: safeGet(row, hm, '記録') },
           fullState: safeGet(row, hm, '完全復元用JSON'),
-          usedDrugs: debriefDrugsMap[id] || ''
+          usedDrugs: debriefDrugsMap[id] || '',
+          debriefStaffs: debriefStaffMap[id] || ''
         });
       }
       results.reverse();
@@ -703,6 +717,7 @@ function getPortalData(ss) {
         var cRow = caseVals[i];
         var cId = safeGet(cRow, hmCase, '要請番号');
         if (!cId || completedIds[cId]) continue;
+        if (String(safeGet(cRow, hmCase, '削除日時')).trim()) continue;
         var savedAtRaw = safeGet(cRow, hmCase, '保存日時');
         var savedAt = savedAtRaw ? new Date(String(savedAtRaw).replace(/\//g, '-')) : null;
         if (savedAt && !isNaN(savedAt.getTime()) && savedAt < cutoff) continue;
