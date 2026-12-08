@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#f2f2f7">
+  <title>事案ダッシュボード</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #f2f2f7; --card: #ffffff; --ink: #191919; --sub: #666666; --line: #d1d1d6;
+      --blue: #007aff; --s1: #257de0; --s2: #f47230; --s3: #00b894; --good: #0aac23;
+      --safe-top: env(safe-area-inset-top); --safe-bot: env(safe-area-inset-bottom);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+    body { background: var(--bg); color: var(--ink); padding-bottom: calc(40px + var(--safe-bot)); -webkit-font-smoothing: antialiased; }
+    header { position: sticky; top: 0; background: rgba(242,242,247,0.92); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); padding: calc(12px + var(--safe-top)) 16px 12px; display: flex; justify-content: space-between; align-items: center; border-bottom: 0.5px solid #c7c7cc; z-index: 100; gap: 8px; }
+    header h1 { font-size: 17px; font-weight: 800; text-align: center; flex: 1; }
+    .hdr-btn { color: var(--blue); background: #e5e5ea; border: none; font-size: 13px; font-weight: 700; cursor: pointer; padding: 8px 10px; border-radius: 8px; white-space: nowrap; text-decoration: none; }
+    main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+    .filters select { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; font-weight: 600; background: #fff; color: var(--ink); }
+    .seg { display: flex; background: #e5e5ea; border-radius: 10px; padding: 2px; }
+    .seg button { border: none; background: transparent; padding: 8px 12px; font-size: 13px; font-weight: 700; border-radius: 8px; cursor: pointer; color: var(--sub); }
+    .seg button.active { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .sync { font-size: 11px; color: var(--sub); margin-left: auto; font-weight: 600; }
+    h2 { font-size: 16px; font-weight: 800; margin: 18px 0 10px; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+    .kpi .lbl { font-size: 11px; color: var(--sub); font-weight: 700; }
+    .kpi .val { font-size: 26px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .kpi .val small { font-size: 13px; font-weight: 700; color: var(--sub); margin-left: 2px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; break-inside: avoid; page-break-inside: avoid; }
+    .card h3 { font-size: 13px; font-weight: 800; margin-bottom: 2px; }
+    .card .note { font-size: 11px; color: var(--sub); margin-bottom: 6px; }
+    .chart-wrap { position: relative; height: 230px; }
+    .empty { font-size: 12px; color: var(--sub); padding: 30px 0; text-align: center; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 6px 6px; border-bottom: 1px solid #ececf0; }
+    th { color: var(--sub); font-weight: 700; font-size: 11px; }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .tag { display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; }
+    .tag.done { background: #f0fdf4; color: #15803d; }
+    .tag.wip { background: #fffbeb; color: #92600a; }
+    #loader { padding: 40px; text-align: center; color: var(--sub); font-weight: 700; }
+    .print-title { display: none; }
+    @media print {
+      @page { size: A4; margin: 12mm; }
+      body { background: #fff; padding: 0; }
+      header, .filters, .no-print { display: none !important; }
+      main { max-width: none; padding: 0; }
+      .print-title { display: block; font-size: 16px; font-weight: 800; margin-bottom: 4px; }
+      .print-sub { font-size: 11px; color: #444; margin-bottom: 8px; }
+      .grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+      .card, .kpi { border-color: #bbb; }
+      .chart-wrap { height: 200px; }
+      #sec-debrief.print-break { break-before: page; page-break-before: always; }
+      .hide-in-print { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+<header>
+  <a href="portal.html" class="hdr-btn">🏠 ポータル</a>
+  <h1>事案ダッシュボード</h1>
+  <button class="hdr-btn" onclick="doPrint()">🖨️ 印刷</button>
+</header>
+
+<main>
+  <div class="filters">
+    <div class="seg" id="view-seg">
+      <button data-view="all" class="active">すべて</button>
+      <button data-view="cases">事案の内容</button>
+      <button data-view="debrief">振り返りの推移</button>
+    </div>
+    <select id="period">
+      <option value="all">全期間</option>
+      <option value="12">直近12ヶ月</option>
+      <option value="6">直近6ヶ月</option>
+      <option value="year">今年</option>
+    </select>
+    <div class="sync" id="sync">📡 読み込み中...</div>
+  </div>
+
+  <div class="print-title">小児初療 事案ダッシュボード</div>
+  <div class="print-title print-sub" id="print-sub"></div>
+
+  <div id="loader">データを読み込んでいます...</div>
+
+  <section id="sec-cases" style="display:none;">
+    <h2>📊 事案の内容</h2>
+    <div class="kpis" id="kpi-cases"></div>
+    <div class="grid">
+      <div class="card"><h3>月別の事案数</h3><div class="note">搬入日ベース</div><div class="chart-wrap"><canvas id="c-month"></canvas></div></div>
+      <div class="card"><h3>事案種別（入電元）</h3><div class="note">件数の多い順・上位8</div><div class="chart-wrap"><canvas id="c-type"></canvas></div></div>
+      <div class="card"><h3>年齢層</h3><div class="note">作戦盤の年齢/月齢から分類</div><div class="chart-wrap"><canvas id="c-age"></canvas></div></div>
+      <div class="card"><h3>キーワード</h3><div class="note">上位10</div><div class="chart-wrap"><canvas id="c-kw"></canvas></div></div>
+      <div class="card"><h3>紹介元医療機関</h3><div class="note">上位8（空欄は除く）</div><div class="chart-wrap"><canvas id="c-fac"></canvas></div></div>
+      <div class="card"><h3>スタッフ別の担当件数</h3><div class="note">ブリーフィングで役割分担された回数・上位10</div><div class="chart-wrap"><canvas id="c-staff"></canvas></div></div>
+    </div>
+  </section>
+
+  <section id="sec-debrief" style="display:none;">
+    <h2>📈 振り返り（デブリーフィング）の推移</h2>
+    <div class="kpis" id="kpi-debrief"></div>
+    <div class="grid">
+      <div class="card"><h3>月別の振り返り件数</h3><div class="note">開催日ベース（未入力は発生日・保存日）</div><div class="chart-wrap"><canvas id="d-count"></canvas></div></div>
+      <div class="card"><h3>振り返り実施率の推移</h3><div class="note">その月の事案のうち振り返りが「完了」になった割合</div><div class="chart-wrap"><canvas id="d-rate"></canvas></div></div>
+      <div class="card"><h3>平均所要時間の推移</h3><div class="note">分／回（所要時間の入力がある振り返りのみ）</div><div class="chart-wrap"><canvas id="d-dur"></canvas></div></div>
+      <div class="card"><h3>平均参加人数の推移</h3><div class="note">人／回</div><div class="chart-wrap"><canvas id="d-staff"></canvas></div></div>
+      <div class="card"><h3>記録の充実度</h3><div class="note">各項目が記入された振り返りの割合（月別）</div><div class="chart-wrap"><canvas id="d-fill"></canvas></div></div>
+      <div class="card"><h3>振り返りで記録された薬剤</h3><div class="note">投与があった振り返りの件数・上位10</div><div class="chart-wrap"><canvas id="d-drug"></canvas></div></div>
+    </div>
+    <div class="card" style="margin-top:12px;">
+      <h3>振り返り一覧</h3><div class="note">グラフの元データ（新しい順）</div>
+      <div style="overflow-x:auto;"><table id="d-table"></table></div>
+    </div>
+  </section>
+</main>
+
+<script>
+  const GAS_API_URL = "https://script.google.com/macros/s/AKfycbxlI9ltio6I-drOn95L8qJ5zhNnVEWct96HA5GaBuknUqw2HSxgfGbOb51pfjch0fEbVQ/exec";
+  // 既定パレット（色覚多様性検証済み）。1系列は青、2〜3系列は固定順で割り当て
+  const C = { s1: '#257de0', s2: '#f47230', s3: '#00b894', good: '#0aac23', grid: '#ececf0', text: '#666666' };
+  let RAW = { cases: [], debriefs: [] };
+  let charts = [];
+  let view = new URLSearchParams(location.search).get('view') || 'all';
+
+  Chart.defaults.font.family = '-apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif';
+  Chart.defaults.font.size = 11;
+  Chart.defaults.color = C.text;
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  // "2026/08/02" "2026-08-02" "2026-08-02T..." → "2026/08"
+  function monthKey(v) {
+    const m = String(v || '').match(/(\d{4})[\/\-年](\d{1,2})/);
+    return m ? m[1] + '/' + ('0' + m[2]).slice(-2) : '';
+  }
+  function splitList(s) { return String(s || '').split(/[,、，\n\/／]+/).map(x => x.trim()).filter(Boolean); }
+  function countBy(arr) { const m = {}; arr.forEach(k => { if (k) m[k] = (m[k] || 0) + 1; }); return m; }
+  function topN(m, n) {
+    const e = Object.entries(m).sort((a, b) => b[1] - a[1]);
+    if (e.length <= n) return e;
+    const rest = e.slice(n - 1).reduce((s, x) => s + x[1], 0);
+    return e.slice(0, n - 1).concat([['その他', rest]]);
+  }
+  function ageBucket(t) {
+    t = String(t || '');
+    if (!t) return '不明';
+    if (/新生児|生後\s*\d+\s*日|^\d+\s*日/.test(t)) return '1歳未満';
+    const y = t.match(/(\d+(?:\.\d+)?)\s*歳/);
+    if (y) { const a = parseFloat(y[1]); return a < 1 ? '1歳未満' : a < 6 ? '1〜5歳' : a < 12 ? '6〜11歳' : '12歳以上'; }
+    if (/(\d+)\s*(ヶ|か|カ|ケ|箇)?\s*月/.test(t)) return '1歳未満';
+    return '不明';
+  }
+  function debriefMonth(d) { return monthKey(d.dDate) || monthKey(d.occurDate) || monthKey(d.stamp); }
+
+  function periodStart() {
+    const p = document.getElementById('period').value;
+    const now = new Date();
+    if (p === 'all') return '';
+    if (p === 'year') return now.getFullYear() + '/01';
+    const d = new Date(now.getFullYear(), now.getMonth() - (parseInt(p, 10) - 1), 1);
+    return d.getFullYear() + '/' + ('0' + (d.getMonth() + 1)).slice(-2);
+  }
+  function monthRange(keys) {
+    const ks = keys.filter(Boolean).sort();
+    if (!ks.length) return [];
+    const start = periodStart() || ks[0];
+    const nowKey = monthKey(new Date().toISOString().slice(0, 10).replace(/-/g, '/'));
+    const end = ks[ks.length - 1] > nowKey ? ks[ks.length - 1] : nowKey;
+    const out = []; let [y, m] = start.split('/').map(Number);
+    while (true) {
+      const k = y + '/' + ('0' + m).slice(-2);
+      out.push(k); if (k >= end || out.length > 240) break;
+      m++; if (m > 12) { m = 1; y++; }
+    }
+    return out;
+  }
+
+  function baseOpts(extra) {
+    return Object.assign({
+      responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false } },
+      scales: {
+        x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true } },
+        y: { beginAtZero: true, grid: { color: C.grid }, border: { display: false }, ticks: { precision: 0 } }
+      }
+    }, extra || {});
+  }
+  function emptyIf(canvasId, isEmpty) {
+    const wrap = document.getElementById(canvasId).parentElement;
+    let em = wrap.querySelector('.empty');
+    if (isEmpty) { if (!em) { em = document.createElement('div'); em.className = 'empty'; em.textContent = 'データがありません'; wrap.appendChild(em); } document.getElementById(canvasId).style.display = 'none'; }
+    else { if (em) em.remove(); document.getElementById(canvasId).style.display = ''; }
+    return isEmpty;
+  }
+  function barChart(id, labels, data, opt) {
+    if (emptyIf(id, !data.length || data.every(v => !v))) return;
+    const horizontal = opt && opt.horizontal;
+    const o = baseOpts();
+    if (horizontal) {
+      o.indexAxis = 'y';
+      o.scales = { x: { beginAtZero: true, grid: { color: C.grid }, border: { display: false }, ticks: { precision: 0 } }, y: { grid: { display: false }, ticks: { autoSkip: false } } };
+    }
+    charts.push(new Chart(document.getElementById(id), {
+      type: 'bar', options: o,
+      data: { labels, datasets: [{ label: (opt && opt.label) || '件数', data, backgroundColor: C.s1, borderRadius: 4, borderSkipped: 'start', maxBarThickness: 28 }] }
+    }));
+  }
+  function lineChart(id, labels, sets, opt) {
+    const hasAny = sets.some(s => s.data.some(v => v !== null && v !== undefined));
+    if (emptyIf(id, !hasAny)) return;
+    const o = baseOpts();
+    if (sets.length > 1) o.plugins.legend = { display: true, position: 'top', align: 'start', labels: { boxWidth: 10, boxHeight: 10 } };
+    if (opt && opt.max) o.scales.y.max = opt.max;
+    if (opt && opt.suffix) { o.scales.y.ticks.callback = v => v + opt.suffix; o.plugins.tooltip.callbacks = { label: c => c.dataset.label + ': ' + (c.parsed.y == null ? '—' : c.parsed.y + opt.suffix) }; }
+    charts.push(new Chart(document.getElementById(id), {
+      type: 'line', options: o,
+      data: { labels, datasets: sets.map(s => ({ label: s.label, data: s.data, borderColor: s.color, backgroundColor: s.color, borderWidth: 2, pointRadius: 4, pointHoverRadius: 6, spanGaps: true, tension: 0 })) }
+    }));
+  }
+  function kpi(label, val, unit) { return `<div class="kpi"><div class="lbl">${esc(label)}</div><div class="val">${esc(val)}<small>${esc(unit || '')}</small></div></div>`; }
+  function avg(a) { const v = a.filter(x => x !== null && !isNaN(x)); return v.length ? Math.round(v.reduce((s, x) => s + x, 0) / v.length * 10) / 10 : null; }
+
+  function render() {
+    charts.forEach(c => c.destroy()); charts = [];
+    const ps = periodStart();
+    const inP = k => !ps || (k && k >= ps);
+    const cases = RAW.cases.filter(c => inP(monthKey(c.date)));
+    // 同じ要請番号の振り返りが複数行ある場合は最後の行を採用
+    const lastById = {}; RAW.debriefs.forEach(d => { lastById[d.id] = d; });
+    const allDebriefs = Object.values(lastById);
+    const debriefs = allDebriefs.filter(d => inP(debriefMonth(d)));
+    const statusById = {}; allDebriefs.forEach(d => { statusById[d.id] = d.status; });
+
+    const perLabel = document.getElementById('period').selectedOptions[0].textContent;
+    document.getElementById('print-sub').textContent = '対象期間: ' + perLabel + '　出力日: ' + new Date().toLocaleDateString('ja-JP');
+
+    // ---- 事案の内容 ----
+    const doneCases = cases.filter(c => statusById[c.id] === '完了').length;
+    document.getElementById('kpi-cases').innerHTML =
+      kpi('事案数', cases.length, '件') +
+      kpi('振り返り完了', doneCases, '件') +
+      kpi('振り返り実施率', cases.length ? Math.round(doneCases / cases.length * 100) : '—', cases.length ? '%' : '') +
+      kpi('1歳未満の割合', cases.length ? Math.round(cases.filter(c => ageBucket(c.age) === '1歳未満').length / cases.length * 100) : '—', cases.length ? '%' : '');
+
+    const caseMonths = monthRange(cases.map(c => monthKey(c.date)));
+    const cm = countBy(cases.map(c => monthKey(c.date)));
+    barChart('c-month', caseMonths, caseMonths.map(k => cm[k] || 0));
+
+    const tp = topN(countBy(cases.map(c => String(c.caseType || '').trim() || '未入力')), 8);
+    barChart('c-type', tp.map(x => x[0]), tp.map(x => x[1]), { horizontal: true });
+
+    const ageOrder = ['1歳未満', '1〜5歳', '6〜11歳', '12歳以上', '不明'];
+    const ag = countBy(cases.map(c => ageBucket(c.age)));
+    const ageLabels = ageOrder.filter(k => k !== '不明' || ag[k]);
+    barChart('c-age', ageLabels, ageLabels.map(k => ag[k] || 0));
+
+    const kw = topN(countBy([].concat(...cases.map(c => splitList(c.keywords)))), 10);
+    barChart('c-kw', kw.map(x => x[0]), kw.map(x => x[1]), { horizontal: true });
+
+    const fac = topN(countBy(cases.map(c => String(c.facility || '').trim()).filter(Boolean)), 8);
+    barChart('c-fac', fac.map(x => x[0]), fac.map(x => x[1]), { horizontal: true });
+
+    const st = topN(countBy([].concat(...cases.map(c => [...new Set(splitList(c.staff))]))), 10);
+    barChart('c-staff', st.map(x => x[0]), st.map(x => x[1]), { horizontal: true, label: '担当事案数' });
+
+    // ---- 振り返りの推移 ----
+    const durs = debriefs.map(d => parseFloat(d.duration)).filter(v => !isNaN(v) && v > 0);
+    const done = debriefs.filter(d => d.status === '完了');
+    document.getElementById('kpi-debrief').innerHTML =
+      kpi('振り返り件数', debriefs.length, '件') +
+      kpi('うち完了', done.length, '件') +
+      kpi('平均所要時間', durs.length ? avg(durs) : '—', durs.length ? '分' : '') +
+      kpi('平均参加人数', debriefs.length ? (avg(debriefs.map(d => splitList(d.staffs).length).filter(v => v > 0)) ?? '—') : '—', '人');
+
+    const dMonths = monthRange(debriefs.map(debriefMonth).concat(cases.map(c => monthKey(c.date))));
+    const byM = {}; debriefs.forEach(d => { const k = debriefMonth(d); (byM[k] = byM[k] || []).push(d); });
+    const g = k => byM[k] || [];
+    if (!emptyIf('d-count', !debriefs.length)) {
+      const o = baseOpts();
+      o.plugins.legend = { display: true, position: 'top', align: 'start', labels: { boxWidth: 10, boxHeight: 10 } };
+      o.scales.x.stacked = true; o.scales.y.stacked = true;
+      charts.push(new Chart(document.getElementById('d-count'), { type: 'bar', options: o, data: { labels: dMonths, datasets: [
+        { label: '完了', data: dMonths.map(k => g(k).filter(d => d.status === '完了').length), backgroundColor: C.s1, borderColor: '#fff', borderWidth: { top: 2 }, maxBarThickness: 28 },
+        { label: '作成中', data: dMonths.map(k => g(k).filter(d => d.status !== '完了').length), backgroundColor: C.s2, borderColor: '#fff', borderWidth: { top: 2 }, borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: false, maxBarThickness: 28 }
+      ] } }));
+    }
+    // 実施率は「その月に搬入された事案」を分母にする
+    const casesByM = {}; cases.forEach(c => { const k = monthKey(c.date); (casesByM[k] = casesByM[k] || []).push(c); });
+    lineChart('d-rate', dMonths, [{ label: '実施率', color: C.s1, data: dMonths.map(k => { const cs = casesByM[k] || []; return cs.length ? Math.round(cs.filter(c => statusById[c.id] === '完了').length / cs.length * 100) : null; }) }], { max: 100, suffix: '%' });
+    lineChart('d-dur', dMonths, [{ label: '平均所要時間', color: C.s1, data: dMonths.map(k => avg(g(k).map(d => parseFloat(d.duration)).filter(v => v > 0))) }], { suffix: '分' });
+    lineChart('d-staff', dMonths, [{ label: '平均参加人数', color: C.s1, data: dMonths.map(k => avg(g(k).map(d => splitList(d.staffs).length).filter(v => v > 0))) }], { suffix: '人' });
+    const pct = (k, f) => g(k).length ? Math.round(g(k).filter(f).length / g(k).length * 100) : null;
+    lineChart('d-fill', dMonths, [
+      { label: '良かった点', color: C.s1, data: dMonths.map(k => pct(k, d => d.hasGood)) },
+      { label: '課題', color: C.s2, data: dMonths.map(k => pct(k, d => d.hasBad)) },
+      { label: '次回アクション', color: C.s3, data: dMonths.map(k => pct(k, d => d.hasAction)) }
+    ], { max: 100, suffix: '%' });
+    const dr = topN(countBy([].concat(...debriefs.map(d => [...new Set(splitList(d.drugs))]))), 10);
+    barChart('d-drug', dr.map(x => x[0]), dr.map(x => x[1]), { horizontal: true, label: '振り返り件数' });
+
+    const rows = debriefs.slice().sort((a, b) => (debriefMonth(b) + (b.dDate || b.stamp)).localeCompare(debriefMonth(a) + (a.dDate || a.stamp)));
+    document.getElementById('d-table').innerHTML = '<tr><th>開催日</th><th>タイトル</th><th>状態</th><th style="text-align:right">所要(分)</th><th style="text-align:right">参加</th><th style="text-align:right">記録数</th></tr>' +
+      (rows.length ? rows.map(d => `<tr><td>${esc(d.dDate || d.occurDate || String(d.stamp).slice(0, 10))}</td><td>${esc(d.title || '（無題）')}</td><td><span class="tag ${d.status === '完了' ? 'done' : 'wip'}">${esc(d.status || '作成中')}</span></td><td class="num">${esc(d.duration || '—')}</td><td class="num">${splitList(d.staffs).length || '—'}</td><td class="num">${d.timelineCount || 0}</td></tr>`).join('')
+        : '<tr><td colspan="6" class="empty">データがありません</td></tr>');
+  }
+
+  function applyView() {
+    document.querySelectorAll('#view-seg button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+    document.getElementById('sec-cases').style.display = (view === 'debrief') ? 'none' : '';
+    document.getElementById('sec-debrief').style.display = (view === 'cases') ? 'none' : '';
+    document.getElementById('sec-debrief').classList.toggle('print-break', view === 'all');
+    charts.forEach(c => c.resize());
+  }
+
+  function doPrint() { window.print(); }
+  // 印刷時に用紙幅でグラフを描き直す
+  window.addEventListener('beforeprint', () => { charts.forEach(c => c.resize()); });
+  window.addEventListener('afterprint', () => { charts.forEach(c => c.resize()); });
+
+  document.querySelectorAll('#view-seg button').forEach(b => b.addEventListener('click', () => {
+    view = b.dataset.view;
+    const u = new URL(location.href); if (view === 'all') u.searchParams.delete('view'); else u.searchParams.set('view', view);
+    history.replaceState(null, '', u);
+    applyView();
+  }));
+  document.getElementById('period').addEventListener('change', () => { render(); applyView(); });
+
+  fetch(GAS_API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'fetch_dashboard' }) })
+    .then(r => r.json())
+    .then(res => {
+      if (res.status !== 'success') throw new Error(res.message || '取得に失敗しました');
+      RAW = res.data || RAW;
+      document.getElementById('loader').style.display = 'none';
+      document.getElementById('sync').textContent = '✅ ' + new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) + ' 時点';
+      applyView(); render(); applyView();
+      if (new URLSearchParams(location.search).get('print') === '1') setTimeout(doPrint, 400);
+    })
+    .catch(err => {
+      document.getElementById('loader').textContent = '⚠️ データを読み込めませんでした: ' + err.message;
+      document.getElementById('sync').textContent = '⚠️ 通信エラー';
+    });
+</script>
+</body>
+</html>

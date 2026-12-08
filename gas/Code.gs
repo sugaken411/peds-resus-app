@@ -594,6 +594,11 @@ function doPost(e) {
       return ContentService.createTextOutput(JSON.stringify({ status: "success", target: target, data: JSON.parse(cleanText) })).setMimeType(ContentService.MimeType.JSON);
     }
 
+    // 9. ダッシュボード用集計データ（事案・振り返りの軽量一覧）
+    if (parsedPayload.action === "fetch_dashboard") {
+      return ContentService.createTextOutput(JSON.stringify({ status: "success", data: getDashboardData(ss) })).setMimeType(ContentService.MimeType.JSON);
+    }
+
     // 8. ポータル情報取得（お知らせ・マニュアル・未完了アラート）
     if (parsedPayload.action === "fetch_portal_data") {
       return ContentService.createTextOutput(JSON.stringify({ status: "success", data: getPortalData(ss) })).setMimeType(ContentService.MimeType.JSON);
@@ -936,4 +941,38 @@ function getMasterData() {
     ventilators: data.ventilators,
     settings: data.settings
   };
+}
+
+// ダッシュボード（dashboard.html）用：事案アーカイブと振り返りアーカイブから
+// グラフ化に必要な項目だけを軽量に返す（完全復元用JSON等の重い列は返さない）
+function getDashboardData(ss) {
+  var out = { cases: [], debriefs: [] };
+  var caseSheet = ss.getSheetByName('事案アーカイブ');
+  if (caseSheet) {
+    var hm = getHeaderMap(caseSheet); var vals = caseSheet.getDataRange().getValues();
+    for (var i = 1; i < vals.length; i++) {
+      var r = vals[i]; var id = safeGet(r, hm, '要請番号'); if (!id) continue;
+      out.cases.push({
+        id: id, date: formatDateVal(safeGet(r, hm, '搬入日')), age: safeGet(r, hm, '年齢/月齢'), sex: safeGet(r, hm, '性別'),
+        caseType: safeGet(r, hm, '事案種別'), facility: safeGet(r, hm, '紹介元医療機関'), keywords: safeGet(r, hm, 'キーワード'),
+        staff: [safeGet(r, hm, '統括'), safeGet(r, hm, '気道管理'), safeGet(r, hm, '胸骨圧迫'), safeGet(r, hm, 'ルート・薬剤'), safeGet(r, hm, '記録')].join(',')
+      });
+    }
+  }
+  var dSheet = ss.getSheetByName('振り返りアーカイブ');
+  if (dSheet) {
+    var hmD = getHeaderMap(dSheet); var dv = dSheet.getDataRange().getValues();
+    for (var j = 1; j < dv.length; j++) {
+      var d = dv[j]; var did = safeGet(d, hmD, '要請番号'); if (!did) continue;
+      var tl = []; try { var tj = safeGet(d, hmD, 'タイムラインJSON'); if (tj) tl = JSON.parse(tj); } catch (eTl) { tl = []; }
+      var drugs = tl.filter(function (t) { return t && t.cat === '薬剤' && t.contentText; }).map(function (t) { return String(t.contentText).split(' ')[0]; });
+      out.debriefs.push({
+        id: did, title: safeGet(d, hmD, 'タイトル'), status: String(safeGet(d, hmD, 'ステータス')).trim(),
+        dDate: formatDateVal(safeGet(d, hmD, '開催日')), occurDate: formatDateVal(safeGet(d, hmD, '発生日')), stamp: String(formatDateVal(safeGet(d, hmD, 'タイムスタンプ'))),
+        duration: safeGet(d, hmD, '所要時間'), staffs: safeGet(d, hmD, '参加スタッフ'), timelineCount: tl.length, drugs: drugs.join(','),
+        hasGood: !!safeGet(d, hmD, 'ギャップ良かった点'), hasBad: !!safeGet(d, hmD, 'ギャップ課題'), hasAction: !!safeGet(d, hmD, '次回アクションプラン'), hasMaster: !!safeGet(d, hmD, 'マスタ改修提案')
+      });
+    }
+  }
+  return out;
 }
