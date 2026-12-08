@@ -73,6 +73,8 @@
     .btn-detail { background: #eff6ff; color: var(--blue); border: 1px solid #bfdbfe !important; }
     .btn-plan { background: #fef2f2; color: var(--brand); border: 1px solid #fecaca !important; }
     .btn-edit { background: #fff3e0; color: #e65100; border: 1px solid #ffe0b2 !important; }
+    .rc-actions .btn-del { flex: 0 0 auto; min-width: 0; background: #fff; color: #9ca3af; border: 1px solid #e5e7eb !important; font-weight: normal; }
+    .rc-staff { font-size: 12px; color: var(--sub); margin-bottom: 8px; }
 
     .rc-debrief-detail { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); display: none; }
     .rc-debrief-detail.open { display: block; }
@@ -119,6 +121,11 @@
       <div class="filter-item">
         <label>使用した薬剤で検索</label>
         <input type="text" id="q-drug" placeholder="例: アトロピン" oninput="executeSearch()">
+      </div>
+      <div class="filter-item">
+        <label>スタッフで検索</label>
+        <input type="text" id="q-staff" list="staff-list" placeholder="例: 山田" oninput="executeSearch()">
+        <datalist id="staff-list"></datalist>
       </div>
     </div>
 
@@ -180,6 +187,7 @@
         const now = new Date();
         document.getElementById("sync-status").innerText = `データ状態: 同期完了 (${now.getHours()}:${String(now.getMinutes()).padStart(2,'0')})`;
         buildFilterChips();
+        buildStaffList();
         executeSearch();
         if (isManual) alert("最新のデータを取得しました。");
       })
@@ -235,6 +243,39 @@
 
   // 一覧に出す事案名。要請番号は管理用の自動採番なので表示せず、
   // タイトル → キーワード → 概要の先頭 の順で人が見分けやすいものを使う。
+  // 事案に関わったスタッフ名の一覧（作戦盤の役割分担＋振り返りの実対応・参加・記録者）
+  function caseStaffs(r) {
+    const roles = r.roles || {};
+    const raw = [roles.leader, roles.airway, roles.cpr, roles.route, roles.record, r.debriefStaffs].filter(Boolean).join(",");
+    return [...new Set(raw.split(/[,、，\s/／・]+/).map(s => s.trim()).filter(Boolean))];
+  }
+
+  function buildStaffList() {
+    const names = new Set();
+    allResults.forEach(r => caseStaffs(r).forEach(n => names.add(n)));
+    document.getElementById("staff-list").innerHTML = [...names].sort((a, b) => a.localeCompare(b, "ja"))
+      .map(n => `<option value="${escapeHtml(n)}"></option>`).join("");
+  }
+
+  function deleteCase(encodedId) {
+    const id = decodeURIComponent(encodedId);
+    const r = allResults.find(x => String(x.id) === id);
+    const label = r ? `${caseLabel(r)}（${r.date || "日付なし"}）` : id;
+    if (!confirm(`この事案を検索一覧から削除しますか？\n\n${label}\n\n※データはスプレッドシートに残ります（「削除日時」列を空にすると復元できます）。`)) return;
+    showLoader(true);
+    fetch(GAS_API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "delete_case", id: id }) })
+      .then(res => res.json())
+      .then(res => {
+        if (res.status !== "success") throw new Error(res.message || "削除に失敗しました");
+        allResults = allResults.filter(x => String(x.id) !== id);
+        buildFilterChips();
+        buildStaffList();
+        executeSearch();
+      })
+      .catch(err => alert("削除できませんでした: " + err.message))
+      .finally(() => showLoader(false));
+  }
+
   function caseLabel(r) {
     if (r.title) return r.title;
     const kw = String(r.keywords || '').split(',').map(s => s.trim()).filter(Boolean).join('・');
@@ -248,6 +289,7 @@
     const qId = document.getElementById("q-id").value.trim();
     const qMonth = document.getElementById("q-month").value; // YYYY-MM
     const qDrug = document.getElementById("q-drug").value.trim();
+    const qStaff = document.getElementById("q-staff").value.trim();
 
     const results = allResults.filter(r => {
       if (qId && !String(r.title || "").includes(qId) && !String(r.id || "").includes(qId)) return false;
@@ -258,6 +300,7 @@
       // usedDrugsは振り返り（デブリーフィング）のタイムラインから実際に
       // 投与記録された薬剤名を集計したもの。作戦盤の想定薬剤（protocol）とは別物。
       if (qDrug && !String(r.usedDrugs || "").includes(qDrug)) return false;
+      if (qStaff && !caseStaffs(r).some(n => n.includes(qStaff))) return false;
       if (statusFilter) {
         const isDone = r.debriefStatus === "完了";
         if (statusFilter === "完了" && !isDone) return false;
@@ -307,10 +350,12 @@
         <div class="rc-context">${escapeHtml(r.summary) || '概要の記載なし'}</div>
         ${r.usedDrugs ? `<div class="rc-meta"><span><b>使用薬剤（振り返り記録）:</b> ${escapeHtml(r.usedDrugs.split(',').join('、'))}</span></div>` : ''}
         ${keywordChips ? `<div class="rc-tags">${keywordChips}</div>` : ''}
+        ${caseStaffs(r).length ? `<div class="rc-staff">👥 ${escapeHtml(caseStaffs(r).join('、'))}</div>` : ''}
         <div class="rc-actions">
           <button type="button" class="btn-detail" onclick="toggleDetail('${cardId}', '${encodeURIComponent(r.id)}')">📖 振り返り詳細を見る</button>
           <a class="btn-plan" href="index.html?caseId=${encodeURIComponent(r.id)}">🚑 作戦盤を見る</a>
           <a class="btn-edit" href="debriefing.html?id=${encodeURIComponent(r.id)}">✏️ デブリーフィングを開く</a>
+          <button type="button" class="btn-del" onclick="deleteCase('${encodeURIComponent(r.id)}')" title="検索一覧から削除">🗑 削除</button>
         </div>
         <div class="rc-debrief-detail" id="detail-${cardId}"></div>
       </div>
