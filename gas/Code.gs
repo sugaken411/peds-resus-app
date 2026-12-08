@@ -205,7 +205,8 @@ function syncTimelineDetail(ss, id, timeline) {
 function ensureColumn(sheet, columnName) {
   var hm = getHeaderMap(sheet);
   if (hm.hasOwnProperty(columnName)) return hm;
-  var lastCol = sheet.getLastColumn();
+  var lastCol = Math.max(sheet.getLastColumn(), 1);
+  if (sheet.getMaxColumns() <= lastCol) sheet.insertColumnAfter(lastCol);
   sheet.getRange(1, lastCol + 1).setValue(columnName);
   return getHeaderMap(sheet);
 }
@@ -218,16 +219,6 @@ function createRowData(headerMap, dataDict) {
     }
   }
   return row;
-}
-
-// 既存シートに指定の列見出しが無ければ、最終列の右に追加する。
-// 列は見出し名で読み書きしているため末尾追加で既存列の位置は変わらない。
-function ensureColumn(sheet, header) {
-  var hm = getHeaderMap(sheet);
-  if (hm.hasOwnProperty(header)) return;
-  var lastCol = Math.max(sheet.getLastColumn(), 1);
-  if (sheet.getMaxColumns() <= lastCol) sheet.insertColumnAfter(lastCol);
-  sheet.getRange(1, lastCol + 1).setValue(header);
 }
 
 // シートが無ければヘッダー付きで自動作成する（ポータル用シート向け）
