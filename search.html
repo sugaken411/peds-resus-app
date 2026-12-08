@@ -109,8 +109,8 @@
 
     <div class="filter-grid">
       <div class="filter-item">
-        <label>要請番号</label>
-        <input type="text" id="q-id" placeholder="ID検索" oninput="executeSearch()">
+        <label>タイトル</label>
+        <input type="text" id="q-id" placeholder="タイトル検索" oninput="executeSearch()">
       </div>
       <div class="filter-item">
         <label>月で探す</label>
@@ -233,6 +233,16 @@
     executeSearch();
   }
 
+  // 一覧に出す事案名。要請番号は管理用の自動採番なので表示せず、
+  // タイトル → キーワード → 概要の先頭 の順で人が見分けやすいものを使う。
+  function caseLabel(r) {
+    if (r.title) return r.title;
+    const kw = String(r.keywords || '').split(',').map(s => s.trim()).filter(Boolean).join('・');
+    if (kw) return kw;
+    if (r.summary) return String(r.summary).substring(0, 20);
+    return '(タイトル未設定)';
+  }
+
   function executeSearch() {
     const freeW = document.getElementById("q-free").value.trim().toLowerCase();
     const qId = document.getElementById("q-id").value.trim();
@@ -240,7 +250,7 @@
     const qDrug = document.getElementById("q-drug").value.trim();
 
     const results = allResults.filter(r => {
-      if (qId && !String(r.id || "").includes(qId)) return false;
+      if (qId && !String(r.title || "").includes(qId) && !String(r.id || "").includes(qId)) return false;
       if (qMonth) {
         const normalizedDate = String(r.date || "").replace(/\//g, "-");
         if (!normalizedDate.startsWith(qMonth)) return false;
@@ -284,7 +294,7 @@
       return `
       <div class="result-card ${isDone ? 'status-done' : ''}">
         <div class="rc-header">
-          <div class="rc-id">${r.title ? `${escapeHtml(r.title)} <span class="rc-date">${escapeHtml(r.id || "(要請番号なし)")}</span>` : escapeHtml(r.id || "(要請番号なし)")}<span class="rc-date">(${escapeHtml(r.date)})</span></div>
+          <div class="rc-id">${escapeHtml(caseLabel(r))}<span class="rc-date">(${escapeHtml(r.date)})</span></div>
           <div class="badge ${isDone ? 'done' : 'pending'}">${isDone ? '✅ 振り返り完了' : '⚠️ 振り返り未完了'}</div>
         </div>
         <div class="rc-meta">
