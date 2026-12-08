@@ -220,6 +220,16 @@ function createRowData(headerMap, dataDict) {
   return row;
 }
 
+// 既存シートに指定の列見出しが無ければ、最終列の右に追加する。
+// 列は見出し名で読み書きしているため末尾追加で既存列の位置は変わらない。
+function ensureColumn(sheet, header) {
+  var hm = getHeaderMap(sheet);
+  if (hm.hasOwnProperty(header)) return;
+  var lastCol = Math.max(sheet.getLastColumn(), 1);
+  if (sheet.getMaxColumns() <= lastCol) sheet.insertColumnAfter(lastCol);
+  sheet.getRange(1, lastCol + 1).setValue(header);
+}
+
 // シートが無ければヘッダー付きで自動作成する（ポータル用シート向け）
 function ensureSheetWithHeaders(ss, name, headers) {
   var sheet = ss.getSheetByName(name);
@@ -348,6 +358,7 @@ function doPost(e) {
       // 可能にするため。用量までは検索対象にせず薬剤名のみで十分という判断）。
       var debriefStatusMap = {};
       var debriefDrugsMap = {};
+      var debriefTitleMap = {};
       try {
         var debriefSheetForStatus = ss.getSheetByName('振り返りアーカイブ');
         if (debriefSheetForStatus) {
@@ -358,6 +369,7 @@ function doPost(e) {
             var dIdS = safeGet(dRowS, hmDebriefStatus, '要請番号');
             var dStatusS = String(safeGet(dRowS, hmDebriefStatus, 'ステータス')).trim();
             if (dIdS) debriefStatusMap[dIdS] = dStatusS === '完了' ? '完了' : '未完了';
+            if (dIdS) { var dTitleS = String(safeGet(dRowS, hmDebriefStatus, 'タイトル')).trim(); if (dTitleS) debriefTitleMap[dIdS] = dTitleS; }
             if (dIdS) {
               try {
                 var tlJson = safeGet(dRowS, hmDebriefStatus, 'タイムラインJSON');
@@ -379,7 +391,8 @@ function doPost(e) {
 
       for (var i = 1; i < data.length; i++) {
         var row = data[i]; var id = safeGet(row, hm, '要請番号'); var rawDate = safeGet(row, hm, '搬入日'); var date = formatDateVal(rawDate); var summary = safeGet(row, hm, '概要・経過'); var keywords = safeGet(row, hm, 'キーワード');
-        if (sKw && id.indexOf(sKw) === -1 && summary.indexOf(sKw) === -1 && keywords.indexOf(sKw) === -1) continue;
+        var title = debriefTitleMap[id] || '';
+        if (sKw && id.indexOf(sKw) === -1 && summary.indexOf(sKw) === -1 && keywords.indexOf(sKw) === -1 && title.indexOf(sKw) === -1) continue;
         // 「搬入日」セルがDate型化されている場合、rawDate(Dateオブジェクト)を
         // そのままString()化すると toString() 形式("Wed Aug 02 2026...")になり、
         // "yyyy-MM"形式の検索キーワードと絶対に一致しないため月検索が機能していなかった。
@@ -396,7 +409,7 @@ function doPost(e) {
         var debriefStatus = debriefStatusMap.hasOwnProperty(id) ? debriefStatusMap[id] : '未入力';
         if (sStatus && sStatus !== debriefStatus) continue;
         results.push({
-          id: id, date: date, age: safeGet(row, hm, '年齢/月齢'), weight: safeGet(row, hm, '計算体重'), sex: safeGet(row, hm, '性別'), summary: summary, keywords: keywords, preTx: safeGet(row, hm, '搬入前処置'), protocol: safeGet(row, hm, '想定シナリオ・薬剤物品詳細'), vitals: safeGet(row, hm, 'バイタル'), pat: safeGet(row, hm, 'PAT'), caseType: safeGet(row, hm, '事案種別'), facility: safeGet(row, hm, '紹介元医療機関'), debriefStatus: debriefStatus,
+          id: id, title: title, date: date, age: safeGet(row, hm, '年齢/月齢'), weight: safeGet(row, hm, '計算体重'), sex: safeGet(row, hm, '性別'), summary: summary, keywords: keywords, preTx: safeGet(row, hm, '搬入前処置'), protocol: safeGet(row, hm, '想定シナリオ・薬剤物品詳細'), vitals: safeGet(row, hm, 'バイタル'), pat: safeGet(row, hm, 'PAT'), caseType: safeGet(row, hm, '事案種別'), facility: safeGet(row, hm, '紹介元医療機関'), debriefStatus: debriefStatus,
           roles: { leader: safeGet(row, hm, '統括'), airway: safeGet(row, hm, '気道管理'), cpr: safeGet(row, hm, '胸骨圧迫'), route: safeGet(row, hm, 'ルート・薬剤'), record: safeGet(row, hm, '記録') },
           fullState: safeGet(row, hm, '完全復元用JSON'),
           usedDrugs: debriefDrugsMap[id] || ''
@@ -415,7 +428,7 @@ function doPost(e) {
       var debriefData = {};
       for (var i = data.length - 1; i >= 1; i--) {
         if (safeGet(data[i], hm, '要請番号') === parsedPayload.id) {
-          debriefData = { actualDiff: safeGet(data[i], hm, '想定との相違点'), gapBad: safeGet(data[i], hm, 'ギャップ課題'), gapGood: safeGet(data[i], hm, 'ギャップ良かった点'), gapMaster: safeGet(data[i], hm, 'マスタ改修提案'), team: safeGet(data[i], hm, 'チーム連携評価'), action: safeGet(data[i], hm, '次回アクションプラン'), dDate: formatDateForInput(safeGet(data[i], hm, '開催日')), dTime: formatTimeForInput(safeGet(data[i], hm, '開始時間')), dEndTime: formatTimeForInput(safeGet(data[i], hm, '終了時間')), dDuration: safeGet(data[i], hm, '所要時間'), dPlace: safeGet(data[i], hm, '場所'), timeline: safeGet(data[i], hm, 'タイムラインJSON'), status: safeGet(data[i], hm, 'ステータス'), summary: safeGet(data[i], hm, '事案概要'), patientInfo: safeGet(data[i], hm, '患者情報'), recorder: safeGet(data[i], hm, '記録者'), actualStaffs: safeGet(data[i], hm, '実際の対応スタッフ'), debriefStaffs: safeGet(data[i], hm, '参加スタッフ') }; break;
+          debriefData = { title: safeGet(data[i], hm, 'タイトル'), actualDiff: safeGet(data[i], hm, '想定との相違点'), gapBad: safeGet(data[i], hm, 'ギャップ課題'), gapGood: safeGet(data[i], hm, 'ギャップ良かった点'), gapMaster: safeGet(data[i], hm, 'マスタ改修提案'), team: safeGet(data[i], hm, 'チーム連携評価'), action: safeGet(data[i], hm, '次回アクションプラン'), dDate: formatDateForInput(safeGet(data[i], hm, '開催日')), dTime: formatTimeForInput(safeGet(data[i], hm, '開始時間')), dEndTime: formatTimeForInput(safeGet(data[i], hm, '終了時間')), dDuration: safeGet(data[i], hm, '所要時間'), dPlace: safeGet(data[i], hm, '場所'), timeline: safeGet(data[i], hm, 'タイムラインJSON'), status: safeGet(data[i], hm, 'ステータス'), summary: safeGet(data[i], hm, '事案概要'), patientInfo: safeGet(data[i], hm, '患者情報'), recorder: safeGet(data[i], hm, '記録者'), actualStaffs: safeGet(data[i], hm, '実際の対応スタッフ'), debriefStaffs: safeGet(data[i], hm, '参加スタッフ') }; break;
         }
       }
       return ContentService.createTextOutput(JSON.stringify({ status: "success", debriefData: debriefData })).setMimeType(ContentService.MimeType.JSON);
@@ -425,6 +438,7 @@ function doPost(e) {
     if (parsedPayload.action === "submit_debrief") {
       var dbSheet = ss.getSheetByName('振り返りアーカイブ');
       if (!dbSheet) throw new Error("振り返りアーカイブが見つかりません");
+      ensureColumn(dbSheet, 'タイトル');
       var hm = getHeaderMap(dbSheet); var p = parsedPayload.payload || {};
       var data = dbSheet.getDataRange().getValues(); var targetRow = -1;
       for (var i = 1; i < data.length; i++) { if (safeGet(data[i], hm, '要請番号') === p.id) { targetRow = i + 1; break; } }
@@ -453,6 +467,9 @@ function doPost(e) {
       var dataDict = {
         'タイムスタンプ': Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyy/MM/dd HH:mm:ss"),
         '要請番号': p.id || '',
+        // タイトルは画面で空欄に消すこともできるよう、送信されていれば空でもそのまま保存する
+        // （古い画面からの送信でtitle自体が無い場合のみ既存値を維持）
+        'タイトル': (p.title !== undefined && p.title !== null) ? String(p.title).trim() : keepIfEmpty('', 'タイトル'),
         '発生日': keepIfEmpty(p.date || '', '発生日'),
         '患者情報': keepIfEmpty(p.patientInfo || '', '患者情報'),
         '参加スタッフ': keepIfEmpty(p.debriefStaffs || '', '参加スタッフ'),
@@ -663,11 +680,14 @@ function getPortalData(ss) {
       var hmDebrief = getHeaderMap(debriefSheet);
       var debriefVals = debriefSheet.getDataRange().getValues();
       var completedIds = {};
+      var debriefTitles = {};
       for (var i = 1; i < debriefVals.length; i++) {
         var dRow = debriefVals[i];
         var dId = safeGet(dRow, hmDebrief, '要請番号');
         var dStatus = String(safeGet(dRow, hmDebrief, 'ステータス')).trim();
         if (dId && dStatus === '完了') completedIds[dId] = true;
+        var dTitle = String(safeGet(dRow, hmDebrief, 'タイトル')).trim();
+        if (dId && dTitle) debriefTitles[dId] = dTitle;
       }
 
       var caseVals = caseSheet.getDataRange().getValues();
@@ -683,7 +703,7 @@ function getPortalData(ss) {
         if (savedAt && !isNaN(savedAt.getTime()) && savedAt < cutoff) continue;
         var keywords = safeGet(cRow, hmCase, 'キーワード');
         var summary = safeGet(cRow, hmCase, '概要・経過');
-        var label = keywords || (summary ? String(summary).slice(0, 20) : cId);
+        var label = debriefTitles[cId] || keywords || (summary ? String(summary).slice(0, 20) : cId);
         pending.push({ id: cId, label: label, date: safeGet(cRow, hmCase, '搬入日') });
         if (pending.length >= 5) break;
       }
