@@ -105,7 +105,7 @@
   <div class="sync-status" id="sync-status">データ状態: 読込中...</div>
 
   <div class="filter-card">
-    <input type="text" id="q-free" class="search-input" placeholder="🔍 フリーワード（概要・キーワードから検索）" oninput="executeSearch()">
+    <input type="text" id="q-free" class="search-input" placeholder="🔍 フリーワード（タイトル・概要・キーワードから検索）" oninput="executeSearch()">
 
     <div class="filter-grid">
       <div class="filter-item">
@@ -260,7 +260,7 @@
         if (!matchesAll) return false;
       }
       if (freeW) {
-        const fullText = [r.summary, r.keywords, r.caseType, r.facility, r.id].filter(Boolean).join(" ").toLowerCase();
+        const fullText = [r.title, r.summary, r.keywords, r.caseType, r.facility, r.id].filter(Boolean).join(" ").toLowerCase();
         if (!fullText.includes(freeW)) return false;
       }
       return true;
@@ -284,7 +284,7 @@
       return `
       <div class="result-card ${isDone ? 'status-done' : ''}">
         <div class="rc-header">
-          <div class="rc-id">${escapeHtml(r.id || "(要請番号なし)")}<span class="rc-date">(${escapeHtml(r.date)})</span></div>
+          <div class="rc-id">${r.title ? `${escapeHtml(r.title)} <span class="rc-date">${escapeHtml(r.id || "(要請番号なし)")}</span>` : escapeHtml(r.id || "(要請番号なし)")}<span class="rc-date">(${escapeHtml(r.date)})</span></div>
           <div class="badge ${isDone ? 'done' : 'pending'}">${isDone ? '✅ 振り返り完了' : '⚠️ 振り返り未完了'}</div>
         </div>
         <div class="rc-meta">

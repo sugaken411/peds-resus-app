@@ -163,13 +163,18 @@
       <div class="grid-3col">
         <div class="input-row"><label>月間</label><input type="month" id="s-month"></div>
         <div class="input-row"><label>対応スタッフ</label><input type="text" id="s-staff" list="staff-list"></div>
-        <div class="input-row"><label>要請番号等</label><input type="text" id="s-kw"></div>
+        <div class="input-row"><label>要請番号・タイトル等</label><input type="text" id="s-kw"></div>
       </div>
       <button class="btn blue" id="btn-search" onclick="fetchHistoryListAdvanced()">アーカイブ検索を実行</button>
       <div id="search-results-area" style="display:none; margin-top:12px;"></div>
     </div>
 
     <div id="mock-data-area" style="display:none;">
+      <div class="card">
+        <div class="section-label">📝 タイトル</div>
+        <div style="font-size:11px; color:var(--sub); margin:-4px 0 8px;">要請番号とは別に、あとで見分けやすい名前を付けられます（任意）</div>
+        <input type="text" id="v-title" maxlength="60" placeholder="例: 気管切開児のショック対応" oninput="updateCaseBanner()">
+      </div>
       <div class="card">
         <div class="section-label" style="color:var(--blue); border-bottom-color:var(--blue);">📋 作戦指示内容 (Plan)</div>
         <div class="data-preview" id="v-fetched-data"></div>
@@ -898,7 +903,7 @@
       document.getElementById("btn-search").textContent = "アーカイブ検索を実行";
       const resArea = document.getElementById("search-results-area"); resArea.style.display = "block";
       if (data.status === "success") {
-        resArea.innerHTML = data.results.map(item => `<div class="search-result-item" onclick='selectCase(${JSON.stringify(item).replace(/'/g, "&#39;")})'><div style="color:var(--blue);">${item.date.split('T')[0]} ｜ ID:${item.id}</div><div style="font-size:11px; color:var(--sub); margin-top:4px;">${item.age}/${item.weight}kg ｜ ${item.summary?.substring(0,20)||''}</div></div>`).join("");
+        resArea.innerHTML = data.results.map(item => `<div class="search-result-item" onclick='selectCase(${JSON.stringify(item).replace(/'/g, "&#39;")})'>${item.title ? `<div style="font-weight:700;">${escapeHtml(item.title)}</div>` : ''}<div style="color:var(--blue);">${item.date.split('T')[0]} ｜ ID:${item.id}</div><div style="font-size:11px; color:var(--sub); margin-top:4px;">${item.age}/${item.weight}kg ｜ ${item.summary?.substring(0,20)||''}</div></div>`).join("");
       } else { resArea.innerHTML = "該当なし"; }
     }).catch(e => { document.getElementById("btn-search").textContent = "検索を実行"; alert("エラー"); });
   }
@@ -907,7 +912,8 @@
     const banner = document.getElementById("case-banner");
     if (currentCaseData && currentCaseData.id) {
       banner.classList.add("linked");
-      banner.innerHTML = `<span class="cb-info">📋 事案: <b>${currentCaseData.id}</b>（${(currentCaseData.date||'').split('T')[0]}）</span><button type="button" class="cb-change" onclick="switchTab('sec1')">🔄 変更</button>`;
+      const titleVal = (document.getElementById("v-title")?.value || '').trim();
+      banner.innerHTML = `<span class="cb-info">📋 事案: ${titleVal ? `<b>${escapeHtml(titleVal)}</b> ｜ ` : ''}<b>${escapeHtml(currentCaseData.id)}</b>（${(currentCaseData.date||'').split('T')[0]}）</span><button type="button" class="cb-change" onclick="switchTab('sec1')">🔄 変更</button>`;
     } else {
       banner.classList.remove("linked");
       banner.innerHTML = `<span class="cb-info">⚠️ 事案が未選択です。「1.事案を選ぶ」で検索してください</span>`;
@@ -989,6 +995,8 @@
     }
 
     currentCaseData = item;
+    // 別の事案を選び直したときに前の事案のタイトルが残らないよう、検索結果の値で置き換える
+    document.getElementById("v-title").value = item.title || '';
     updateCaseBanner();
     document.getElementById("search-results-area").style.display = "none";
     document.getElementById("mock-data-area").style.display = "block";
@@ -1017,6 +1025,7 @@
     .then(res => res.json()).then(data => {
       if (data && data.debriefData && Object.keys(data.debriefData).length > 0) {
         const d = data.debriefData;
+        if (d.title) { document.getElementById("v-title").value = d.title; updateCaseBanner(); }
         ['actualDiff','gapBad','gapGood','gapMaster','action'].forEach(k => { if(d[k]) document.getElementById("v-"+k.replace(/([A-Z])/g, "-$1").toLowerCase()).value = d[k]; });
         if (d.team) {
           const parsed = parseTeamValue(d.team);
@@ -1816,6 +1825,7 @@
       <div class="print-report">
         <h2>小児初療・一般経過表／デブリーフィングレポート</h2>
         <table class="p-table">
+          ${document.getElementById("v-title").value.trim() ? `<tr><th>タイトル</th><td colspan="3">${escapeHtml(document.getElementById("v-title").value.trim())}</td></tr>` : ''}
           <tr><th>要請番号</th><td>${currentCaseData.id || '-'}</td><th>発生日</th><td>${currentCaseData.date ? currentCaseData.date.split('T')[0] : '-'}</td></tr>
           <tr><th>開催日時</th><td>${document.getElementById("d-date").value} ${document.getElementById("d-time").value}〜${document.getElementById("d-end-time").value} (${document.getElementById("d-duration").value}分)</td><th>場所</th><td>${document.getElementById("d-place").value}</td></tr>
           <tr><th>参加メンバー</th><td colspan="3">${debriefs.join(', ')} ${document.getElementById("v-staff-other").value}</td></tr>
@@ -1854,7 +1864,7 @@
     const payload = {
       action: "submit_debrief",
       payload: {
-        id: currentCaseData.id, date: currentCaseData.date, patientInfo: currentCaseData.age,
+        id: currentCaseData.id, title: document.getElementById("v-title").value.trim(), date: currentCaseData.date, patientInfo: currentCaseData.age,
         debriefStaffs: debriefs.join(', ') + " " + document.getElementById("v-staff-other").value,
         summary: currentCaseData.summary||"", timeline: fullTimeline,
         gapBad: document.getElementById("v-gap-bad").value, gapGood: document.getElementById("v-gap-good").value, gapMaster: document.getElementById("v-gap-master").value,
