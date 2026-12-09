@@ -776,6 +776,26 @@ function getAdultData() {
   return out;
 }
 
+// 【資料アーカイブ（ポケット支援ツール用）】ヘリアプリ資料集と同じ列構成。ログイン不要で配信するため「共有中」だけ返す
+function getLibraryData() {
+  var out = [];
+  try {
+    var sh = SpreadsheetApp.openById(ADULT_SHEET_ID).getSheetByName('資料データベース');
+    if (!sh) return out;
+    var vals = sh.getDataRange().getDisplayValues(); if (vals.length < 2) return out;
+    var hm = {}; vals[0].forEach(function (h, i) { hm[String(h).trim()] = i; });
+    for (var i = 1; i < vals.length; i++) {
+      var r = vals[i]; var title = String(safeGet(r, hm, '資料名')).trim(); if (!title) continue;
+      var st = String(safeGet(r, hm, '公開ステータス')).trim() || '共有中';
+      if (st === '非公開' || st === '要確認') continue;
+      out.push({ title: title, url: String(safeGet(r, hm, 'ドライブURL')).trim(), large: String(safeGet(r, hm, '【種類】（大分類）')).trim() || '未分類',
+        medium: String(safeGet(r, hm, '【対象領域】（中分類）')).trim() || '全般', tags: String(safeGet(r, hm, '検索用キーワード（タグ）')).split(/[,，、\s]+/).filter(String),
+        desc: String(safeGet(r, hm, '概要・特記事項')).trim(), date: String(safeGet(r, hm, '更新日')).trim(), target: String(safeGet(r, hm, '対象(小児/成人/共通)')).trim() || '共通' });
+    }
+  } catch (e) { }
+  return out;
+}
+
 function getMasterData() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) throw new Error("スプレッドシートに接続できません。");
@@ -990,7 +1010,8 @@ function getMasterData() {
     tests: data.tests,
     ventilators: data.ventilators,
     settings: data.settings,
-    adult: getAdultData()
+    adult: getAdultData(),
+    library: getLibraryData()
   };
 }
 

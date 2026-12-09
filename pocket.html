@@ -93,6 +93,14 @@ nav.tabs button{flex:1;border:0;background:none;padding:7px 0 6px;font-size:.68r
 nav.tabs button .ic{font-size:1.25rem}
 nav.tabs button.on{color:var(--accent);font-weight:700}
 #loader{position:fixed;inset:0;background:rgba(242,242,247,.85);display:flex;align-items:center;justify-content:center;z-index:50;font-size:.9rem;color:var(--sub)}
+.doc{background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:10px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.doc .t{font-weight:700;font-size:.95rem;margin:2px 0 4px}
+.doc .m{font-size:.72rem;color:var(--sub)}
+.doc .d{font-size:.82rem;margin:4px 0}
+.doc .tags span{font-size:.7rem;color:var(--accent);margin-right:6px}
+.doc a.open{display:inline-block;margin-top:6px;font-size:.85rem;font-weight:600;color:#fff;background:var(--accent);border-radius:8px;padding:6px 12px;text-decoration:none}
+.toolrow{display:block;padding:9px 4px;border-top:.5px solid var(--line);color:var(--ink);text-decoration:none;font-size:.9rem}
+.toolrow::after{content:' ›';color:var(--sub)}
 .hit-kind{font-size:.68rem;color:#fff;background:var(--sub);border-radius:5px;padding:1px 6px;margin-right:6px}
 @media (min-width:820px){
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -186,7 +194,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 <section class="page" id="pg-search">
   <div class="card">
     <h2>🔍 まとめて検索</h2>
-    <input class="txt" id="q" placeholder="薬剤名・セット名・物品・検査値（例: ATP、髄膜炎、Na）" oninput="renderSearch()" autocomplete="off">
+    <input class="txt" id="q" placeholder="薬剤・セット・物品・検査値・スコア・資料（例: ATP、髄膜炎、JTAS）" oninput="renderSearch()" autocomplete="off">
     <div class="chips" style="margin-top:8px" id="kind-chips"></div>
   </div>
   <div id="search-area"></div>
@@ -194,10 +202,14 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 
 <!-- ⑤ 資料・学習 -->
 <section class="page" id="pg-lib">
+  <details class="acc" open><summary>🧮 スコア・計算ツール<span class="cnt" id="tool-cnt"></span></summary><div class="acc-body" id="tools-area"></div></details>
   <div class="card">
-    <h2>📚 資料・ガイドライン</h2>
-    <p class="note">次の版で、資料アーカイブ（ヘリアプリの資料集と同じ方式）をここに入れ、キーワードを分類ごとの開閉式にします。</p>
+    <h2>📚 資料アーカイブ<span class="hint" id="lib-cnt"></span></h2>
+    <input class="txt" id="lib-q" placeholder="資料名・キーワード・概要で検索" oninput="renderLibDocs()" autocomplete="off">
+    <div class="chips" id="lib-large" style="margin-top:8px"></div>
+    <details class="acc" id="lib-kw-acc" style="box-shadow:none;border:.5px solid var(--line);margin:8px 0 0"><summary>🏷 キーワードで絞り込む<span class="cnt" id="lib-kw-cnt"></span></summary><div class="acc-body" id="lib-kw"></div></details>
   </div>
+  <div id="lib-docs"></div>
   <details class="acc" open><summary>🧪 検査の基準値（学習用）<span class="cnt" id="test-cnt"></span></summary><div class="acc-body" id="tests-area"></div></details>
   <details class="acc"><summary>❤️ 年齢別バイタルの目安<span class="cnt">小児</span></summary><div class="acc-body" id="vital-area"></div></details>
   <div class="card"><p class="note">データは作戦盤と同じマスタ（スプレッドシート）から読み込んでいます。<span id="sync-time"></span>
@@ -214,11 +226,12 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 </nav>
 
 <script src="js/drugcalc.js"></script>
+<script src="js/scores-index.js"></script>
 <script>
 const GAS_API_URL = "https://script.google.com/macros/s/AKfycbxlI9ltio6I-drOn95L8qJ5zhNnVEWct96HA5GaBuknUqw2HSxgfGbOb51pfjch0fEbVQ/exec";
 const CACHE_KEY = 'pocket_master_v1', STATE_KEY = 'pocket_state_v1';
-let M = { drugs:[], equipment:[], scenarios:[], weightMaster:[], pewsMaster:[], tests:[], settings:{}, adult:[] };
-let S = { mode:'peds', sex:'', era:'', sections:['cpa','single','cont','equip'], setType:'', kinds:['set','drug','equip','test'], adultCat:'', font:15 };
+let M = { drugs:[], equipment:[], scenarios:[], weightMaster:[], pewsMaster:[], tests:[], settings:{}, adult:[], library:[] };
+let S = { mode:'peds', sex:'', era:'', sections:['cpa','single','cont','equip'], setType:'', kinds:['set','drug','equip','test','tool','doc'], adultCat:'', font:15, libLarge:'', libTags:[] };
 let W = { mid:0, lo:0, hi:0, src:'', ageM:-1, ageText:'', ht:0, htSrc:'' };
 
 // 年代（月齢の範囲）。年齢不明時に体重を幅で出すため
@@ -229,7 +242,7 @@ const ERAS_PEDS = [
 const ERAS_ADULT = [['10代後半',192,227],['20-40代',240,599],['50-60代',600,839],['70代以上',840,1100]];
 const ADULT_CATS = ['蘇生/ACLS','外傷','周産期','中毒','熱傷','脳卒中','敗血症・ショック','その他'];
 const SECTIONS = [['cpa','🚨 CPA'],['single','💉 単発薬'],['cont','⏱ 持続薬'],['equip','🩺 物品サイズ']];
-const KINDS = [['set','セット'],['drug','薬剤'],['equip','物品'],['test','検査値']];
+const KINDS = [['set','セット'],['drug','薬剤'],['equip','物品'],['test','検査値'],['tool','スコア'],['doc','資料']];
 
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function num(id){const v=String(document.getElementById(id).value||'').replace(/[０-９．]/g,s=>String.fromCharCode(s.charCodeAt(0)-0xFEE0));const n=parseFloat(v);return isNaN(n)?NaN:n}
@@ -254,7 +267,7 @@ function onMaster(res){
   hideLoader();
 }
 function applyMaster(r,at,cached){
-  M.drugs=r.drugs||[];M.equipment=r.equipment||[];M.scenarios=r.scenarios||[];M.weightMaster=r.weightMaster||[];M.pewsMaster=r.pewsMaster||[];M.tests=r.tests||[];M.settings=r.settings||{};M.adult=r.adult||[];
+  M.drugs=r.drugs||[];M.equipment=r.equipment||[];M.scenarios=r.scenarios||[];M.weightMaster=r.weightMaster||[];M.pewsMaster=r.pewsMaster||[];M.tests=r.tests||[];M.settings=r.settings||{};M.adult=r.adult||[];M.library=r.library||[];
   const d=new Date(at);document.getElementById('sync-time').textContent=`（${cached?'保存データ':'同期'} ${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}）`;
   if(cached)hideLoader(); buildStatic(); recalc();
 }
@@ -474,10 +487,37 @@ function renderSearch(){
     if(gs.length)html+=`<details class="acc" open><summary><span class="hit-kind">物品</span>${gs.length}件</summary><div class="acc-body">${gs.map(g=>equipItem(g)||`<div class="item"><div class="nm">${esc(g.name)}</div><div class="val"><small>この体重の該当なし</small></div></div>`).join('')}</div></details>`}
   if(S.kinds.includes('test')){const ts=M.tests.filter(t=>matchQ(q,t.name,t.category,t.subCategory,t.note));
     if(ts.length)html+=`<details class="acc" open><summary><span class="hit-kind">検査値</span>${ts.length}件</summary><div class="acc-body">${ts.map(testItem).join('')}</div></details>`}
+  if(S.kinds.includes('tool')){const ts=(window.SCORE_TOOLS||[]).filter(t=>matchQ(q,t[1],t[2]));
+    if(ts.length)html+=`<details class="acc" open><summary><span class="hit-kind">スコア</span>${ts.length}件</summary><div class="acc-body">${ts.map(toolLink).join('')}</div></details>`}
+  if(S.kinds.includes('doc')){const ds=libDocs().filter(d=>matchQ(q,d.title,d.large,d.medium,d.desc,(d.tags||[]).join(' ')));
+    if(ds.length)html+=`<div class="note" style="margin:4px 2px"><span class="hit-kind">資料</span>${ds.length}件</div>`+ds.map(docCard).join('')}
   area.innerHTML=html||'<div class="card empty">該当なし</div>';
 }
 function testItem(t){return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(t.name)}</div><div class="val">${esc(t.min)}〜${esc(t.max)} <small>${esc(t.unit)}</small></div><div class="sub">${esc(t.category)}${t.subCategory?' ・ '+esc(t.subCategory):''}</div>${t.note?`<div class="why">${esc(t.note)}</div>`:''}</div>`}
+function toolLink(t){return `<a class="toolrow" href="scores.html?tool=${encodeURIComponent(t[0])}">${esc(t[1])}</a>`}
+function renderTools(){
+  const T=window.SCORE_TOOLS||[];const g={};T.forEach(t=>{(g[t[2]]=g[t[2]]||[]).push(t)});
+  document.getElementById('tool-cnt').textContent=T.length+'ツール';
+  document.getElementById('tools-area').innerHTML=Object.keys(g).map(k=>`<details class="acc" style="box-shadow:none;border:.5px solid var(--line)"><summary>${esc(k)}<span class="cnt">${g[k].length}</span></summary><div class="acc-body">${g[k].map(toolLink).join('')}</div></details>`).join('')+`<a class="toolrow" href="scores.html">すべてのツールを開く</a>`;
+}
+function libDocs(){const t=S.mode==='adult'?'成人':'小児';return M.library.filter(d=>!d.target||d.target==='共通'||d.target===t)}
+function docCard(d){return `<div class="doc"><div class="m">${esc(d.large)} ・ ${esc(d.medium)}${d.date?' ・ 更新 '+esc(d.date):''}</div><div class="t">${esc(d.title)}</div>${d.desc?`<div class="d">${esc(d.desc)}</div>`:''}<div class="tags">${(d.tags||[]).map(k=>`<span>#${esc(k)}</span>`).join('')}</div>${/^https?:\/\//.test(d.url||'')?`<a class="open" href="${esc(d.url)}" target="_blank" rel="noopener">↗ 資料を開く</a>`:'<div class="note">リンク未登録</div>'}</div>`}
+function libToggle(kind,v){if(kind==='large'){S.libLarge=S.libLarge===v?'':v}else{const i=S.libTags.indexOf(v);if(i>=0)S.libTags.splice(i,1);else S.libTags.push(v)}renderLibDocs()}
+function renderLibDocs(){
+  const all=libDocs();const q=(document.getElementById('lib-q').value||'').trim().toLowerCase();
+  const larges=[...new Set(all.map(d=>d.large))].sort();
+  document.getElementById('lib-large').innerHTML=['',...larges].map(l=>`<button class="chip ${S.libLarge===l?'on':''}" data-v="${esc(l)}" onclick="libToggle('large',this.dataset.v)">${l?esc(l):'すべて'}</button>`).join('');
+  // キーワードは中分類ごとの開閉式（数が多くても画面を占領しない）
+  const byMed={};all.filter(d=>!S.libLarge||d.large===S.libLarge).forEach(d=>(d.tags||[]).forEach(t=>{(byMed[d.medium]=byMed[d.medium]||new Set()).add(t)}));
+  const nTags=new Set(Object.values(byMed).flatMap(s=>[...s])).size;
+  document.getElementById('lib-kw-cnt').textContent=(S.libTags.length?`${S.libTags.length}件選択中 / `:'')+nTags+'語';
+  document.getElementById('lib-kw').innerHTML=Object.keys(byMed).sort().map(m=>`<details class="acc" style="box-shadow:none;border:.5px solid var(--line)" ${[...byMed[m]].some(t=>S.libTags.includes(t))?'open':''}><summary>${esc(m)}<span class="cnt">${byMed[m].size}</span></summary><div class="acc-body"><div class="chips">${[...byMed[m]].sort().map(t=>`<button class="chip ${S.libTags.includes(t)?'on':''}" data-v="${esc(t)}" onclick="libToggle('tag',this.dataset.v)">#${esc(t)}</button>`).join('')}</div></div></details>`).join('')+(S.libTags.length?`<button class="chip" style="margin-top:6px" onclick="S.libTags=[];renderLibDocs()">キーワードを解除</button>`:'')||'<div class="empty">キーワードなし</div>';
+  const list=all.filter(d=>(!S.libLarge||d.large===S.libLarge)&&S.libTags.every(t=>(d.tags||[]).includes(t))&&(!q||`${d.title} ${d.large} ${d.medium} ${d.desc} ${(d.tags||[]).join(' ')}`.toLowerCase().indexOf(q)>=0));
+  document.getElementById('lib-cnt').textContent=list.length+' / '+all.length+'件';
+  document.getElementById('lib-docs').innerHTML=list.map(docCard).join('')||'<div class="card empty">該当する資料がありません</div>';
+}
 function renderLib(){
+  renderTools();renderLibDocs();
   const g={};M.tests.forEach(t=>{(g[t.category||'その他']=g[t.category||'その他']||[]).push(t)});
   document.getElementById('test-cnt').textContent=M.tests.length+'項目';
   document.getElementById('tests-area').innerHTML=Object.keys(g).map(c=>`<details class="acc" style="box-shadow:none;border:.5px solid var(--line)"><summary>${esc(c)}<span class="cnt">${g[c].length}</span></summary><div class="acc-body">${g[c].map(testItem).join('')}</div></details>`).join('')||'<div class="empty">データなし</div>';

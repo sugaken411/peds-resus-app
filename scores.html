@@ -1,0 +1,2036 @@
+<!doctype html><html lang="ja"><head><title>スコア・計算ツール</title><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+
+<title>救急スコアツール集</title>
+<style>
+:root{
+  --bg:#f5f6f3;
+  --surface:#ffffff;
+  --ink:#16202a;
+  --ink-muted:#5c6b7a;
+  --ink-faint:#8b97a3;
+  --line:#dde2e5;
+  --line-soft:#e8ebec;
+  --navy:#1f3f66;
+  --navy-soft:#e7edf4;
+  --amber:#b5721a;
+  --amber-soft:#f6e8d3;
+  --peds:#3d7a5f;
+  --peds-soft:#e2f0e8;
+  --heli:#8a3b3b;
+  --heli-soft:#f4e2e2;
+  --good:#2f7a4f;
+  --good-soft:#e3f1e8;
+  --warn:#b5721a;
+  --warn-soft:#f6e8d3;
+  --bad:#a5342f;
+  --bad-soft:#f6e0de;
+  --mono:'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  --sans:'IBM Plex Sans JP','IBM Plex Sans','Hiragino Sans', sans-serif;
+  --shadow:0 1px 2px rgba(22,32,42,0.04), 0 4px 16px rgba(22,32,42,0.05);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f151c; --surface:#161f28; --ink:#e8edf1; --ink-muted:#9aa8b5; --ink-faint:#6b7883;
+    --line:#2a3743; --line-soft:#222d38; --navy:#8fb4de; --navy-soft:#1e2e42;
+    --amber:#e0a857; --amber-soft:#3a2c17; --peds:#7fc7a2; --peds-soft:#193226;
+    --heli:#e29a9a; --heli-soft:#3a2020; --good:#7fc7a2; --good-soft:#183226;
+    --warn:#e0a857; --warn-soft:#3a2c17; --bad:#e29a9a; --bad-soft:#3a2020;
+    --shadow:0 1px 2px rgba(0,0,0,0.3), 0 8px 24px rgba(0,0,0,0.35);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f151c; --surface:#161f28; --ink:#e8edf1; --ink-muted:#9aa8b5; --ink-faint:#6b7883;
+  --line:#2a3743; --line-soft:#222d38; --navy:#8fb4de; --navy-soft:#1e2e42;
+  --amber:#e0a857; --amber-soft:#3a2c17; --peds:#7fc7a2; --peds-soft:#193226;
+  --heli:#e29a9a; --heli-soft:#3a2020; --good:#7fc7a2; --good-soft:#183226;
+  --warn:#e0a857; --warn-soft:#3a2c17; --bad:#e29a9a; --bad-soft:#3a2020;
+  --shadow:0 1px 2px rgba(0,0,0,0.3), 0 8px 24px rgba(0,0,0,0.35);
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased;}
+::selection{background:var(--amber-soft);}
+
+.app{display:grid;grid-template-columns:260px 1fr;min-height:100vh;}
+@media (max-width:860px){.app{grid-template-columns:1fr;}}
+
+nav.side{
+  border-right:1px solid var(--line);
+  padding:22px 14px;
+  position:sticky; top:0; align-self:start; height:100vh; overflow-y:auto;
+}
+@media (max-width:860px){nav.side{position:relative; height:auto; border-right:none; border-bottom:1px solid var(--line);}}
+
+.brand{padding:0 8px 16px;}
+.eyebrow{font-family:var(--mono);font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--navy);font-weight:600;}
+.brand h1{font-size:17px;margin:4px 0 0;font-weight:700;}
+.brand p{font-size:12px;color:var(--ink-faint);margin:6px 0 0;}
+
+.navgroup{margin-top:14px;}
+.navgroup .glabel{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-faint);font-weight:600;padding:4px 8px;}
+.navitem{
+  display:flex; align-items:center; gap:8px;
+  width:100%; text-align:left; border:none; background:none; cursor:pointer;
+  padding:8px 8px; border-radius:8px; font-family:var(--sans); font-size:13.5px; color:var(--ink-muted);
+}
+.navitem:hover{background:var(--line-soft); color:var(--ink);}
+.navitem.active{background:var(--navy-soft); color:var(--navy); font-weight:600;}
+.navitem .dot{width:6px;height:6px;border-radius:50%;background:var(--ink-faint);flex:none;}
+.navitem.active .dot{background:var(--navy);}
+
+.nav-search{
+  display:flex; align-items:center; gap:7px;
+  background:var(--surface); border:1px solid var(--line); border-radius:9px;
+  padding:8px 11px; margin-top:12px; box-shadow:var(--shadow);
+}
+.nav-search svg{flex:none; color:var(--ink-faint);}
+.nav-search input{
+  border:none; outline:none; background:transparent; color:var(--ink);
+  font-family:var(--sans); font-size:13.5px; width:100%;
+}
+.nav-search input::placeholder{color:var(--ink-faint);}
+.nav-chips{display:flex; flex-wrap:wrap; gap:5px; margin-top:9px;}
+.nchip{
+  appearance:none; border:1px solid var(--line); background:var(--surface); color:var(--ink-muted);
+  font-family:var(--sans); font-size:11.5px; padding:4px 9px; border-radius:100px; cursor:pointer;
+}
+.nchip:hover{border-color:var(--ink-faint);}
+.nchip.active{background:var(--navy); border-color:var(--navy); color:#fff;}
+.nav-empty{padding:20px 8px; font-size:12.5px; color:var(--ink-faint);}
+
+.nav-toggle{display:none;}
+@media (max-width:860px){
+  .nav-chips{max-height:74px; overflow-y:auto;}
+  .nav-toggle{
+    display:block; width:100%; margin-top:10px; padding:9px 10px;
+    background:var(--surface); border:1px solid var(--line); border-radius:9px;
+    color:var(--navy); font-family:var(--sans); font-size:12.5px; font-weight:600; cursor:pointer;
+  }
+  .navlist-wrap.collapsed-mobile{display:none;}
+}
+
+main{padding:36px 40px 96px; max-width:760px;}
+@media (max-width:860px){main{padding:24px 18px 72px;}}
+
+.disclaimer{
+  background:var(--warn-soft); border:1px solid var(--warn); color:var(--ink);
+  border-radius:10px; padding:12px 14px; font-size:12.5px; margin-bottom:26px; line-height:1.6;
+}
+.disclaimer b{color:var(--warn);}
+
+.tool-head{margin-bottom:22px;}
+.tool-head .tags{display:flex; gap:6px; margin-bottom:8px;}
+.tag{font-family:var(--mono);font-size:10.5px;padding:2.5px 8px;border-radius:5px;letter-spacing:.02em;}
+.tag.peds{background:var(--peds-soft);color:var(--peds);}
+.tag.heli{background:var(--heli-soft);color:var(--heli);}
+.tag.both{background:var(--amber-soft);color:var(--amber);}
+.tool-head h2{font-size:22px;margin:0 0 4px;font-weight:700;letter-spacing:-.01em;}
+.tool-head .sub{color:var(--ink-muted);font-size:13.5px;margin:0;}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 22px;box-shadow:var(--shadow);margin-bottom:16px;}
+.field{margin-bottom:16px;}
+.field:last-child{margin-bottom:0;}
+.field > label.flabel{display:block;font-size:12.5px;font-weight:600;color:var(--ink);margin-bottom:6px;}
+.fhint{font-size:11.5px;color:var(--ink-faint);margin:-3px 0 6px;line-height:1.5;}
+select, input[type=number]{
+  width:100%; font-family:var(--sans); font-size:14px; color:var(--ink);
+  background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px;
+}
+select:focus, input:focus{outline:2px solid var(--navy); outline-offset:1px;}
+
+.checklist{display:flex; flex-direction:column; gap:8px;}
+.check-row{display:flex; align-items:flex-start; gap:9px; font-size:13.5px; padding:6px 8px; border-radius:7px;}
+.check-row:hover{background:var(--line-soft);}
+.check-row input{flex:none; width:16px; height:16px; margin-top:2px;}
+.check-row .crow-text{display:flex; flex-direction:column; flex:1;}
+.check-row .pt{margin-left:auto; flex:none; font-family:var(--mono); font-size:11.5px; color:var(--ink-faint);}
+
+.result{
+  display:flex; align-items:center; justify-content:space-between; gap:14px;
+  background:var(--navy-soft); border-radius:10px; padding:16px 18px; margin-top:4px;
+}
+.result .score{font-family:var(--mono); font-size:26px; font-weight:600; color:var(--navy); font-variant-numeric:tabular-nums; line-height:1;}
+.result .label{font-size:12px; color:var(--ink-muted); margin-top:3px;}
+.result .verdict{font-size:13.5px; font-weight:600; text-align:right; max-width:60%;}
+.result.level-good .verdict{color:var(--good);}
+.result.level-warn .verdict{color:var(--warn);}
+.result.level-bad .verdict{color:var(--bad);}
+
+.two-col{display:grid; grid-template-columns:1fr 1fr; gap:14px;}
+@media (max-width:480px){.two-col{grid-template-columns:1fr;}}
+
+.small-note{font-size:12px; color:var(--ink-faint); margin-top:10px; line-height:1.6;}
+
+.source-box{font-size:12px; color:var(--ink-faint); font-family:var(--mono); line-height:1.8; border-top:1px solid var(--line-soft); padding-top:12px; margin-top:4px;}
+.source-box a{color:var(--ink-faint);}
+
+table.lookup{width:100%; border-collapse:collapse; font-size:13px;}
+table.lookup th, table.lookup td{border:1px solid var(--line); padding:7px 9px; text-align:left;}
+table.lookup th{background:var(--line-soft); font-size:11.5px;}
+table.lookup tr.picked td{background:var(--navy-soft);}
+table.lookup tr{cursor:pointer;}
+
+.mode-toggle{display:flex; gap:6px; margin-bottom:14px;}
+.mode-btn{border:1px solid var(--line); background:var(--surface); color:var(--ink-muted); font-family:var(--sans); font-size:12.5px; padding:6px 12px; border-radius:100px; cursor:pointer;}
+.mode-btn.active{background:var(--navy); border-color:var(--navy); color:#fff;}
+
+footer.foot{margin-top:40px; padding-top:16px; border-top:1px solid var(--line); font-size:11.5px; color:var(--ink-faint); font-family:var(--mono);}
+</style>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+
+<div class="app">
+  <nav class="side">
+    <div class="brand">
+      <a href="pocket.html" style="display:inline-block;margin-bottom:6px;font-size:13px;color:#1f3f66;text-decoration:none;font-weight:600;">‹ ポケット支援ツールへ</a>
+      <span class="eyebrow">v1.0 &middot; 選択式計算</span>
+      <h1>救急スコアツール集</h1>
+      <p>選択式の入力で自動計算。一次文献・学会ガイドライン準拠。</p>
+    </div>
+    <div id="navRoot"></div>
+  </nav>
+  <main id="mainRoot"></main>
+</div>
+
+<script>
+const TOOLS = [
+  {group:'意識・全身評価', items:[
+    {id:'jcs', name:'JCS (Japan Coma Scale)', app:'both'},
+    {id:'gcs', name:'GCS (Glasgow Coma Scale)', app:'heli'},
+    {id:'qsofa', name:'qSOFA', app:'heli'},
+    {id:'sofa', name:'SOFAスコア', app:'heli'},
+  ]},
+  {group:'産科・急性期周産期', items:[
+    {id:'bishop', name:'Bishopスコア', app:'heli'},
+  ]},
+  {group:'新生児', items:[
+    {id:'apgar', name:'APGARスコア', app:'both'},
+    {id:'silverman', name:'Silverman-Andersen呼吸窮迫スコア', app:'both'},
+    {id:'neoVitals', name:'新生児バイタルサイン正常範囲', app:'both'},
+  ]},
+  {group:'小児救急', items:[
+    {id:'westley', name:'Westleyクループスコア', app:'peds'},
+    {id:'kaup', name:'カウプ指数', app:'peds'},
+    {id:'rohrer', name:'ローレル指数', app:'peds'},
+    {id:'pedsVitals', name:'小児のバイタルサイン正常範囲', app:'peds'},
+  ]},
+  {group:'小児外傷(分岐ルール)', items:[
+    {id:'pecarn', name:'PECARN 小児頭部外傷ルール', app:'both'},
+    {id:'catch', name:'CATCH 小児頭部外傷ルール', app:'both'},
+    {id:'chalice', name:'CHALICE 小児頭部外傷ルール', app:'both'},
+    {id:'pecarnAbd', name:'PECARN 小児腹部外傷ルール', app:'both'},
+  ]},
+  {group:'外傷・熱傷', items:[
+    {id:'burn', name:'熱傷面積(9の法則/5の法則)', app:'both'},
+    {id:'baxter', name:'Baxter(Parkland)の公式', app:'both'},
+    {id:'cchr', name:'カナダ頭部CTルール (CCHR)', app:'heli'},
+    {id:'noc', name:'ニューオリンズ基準 (NOC)', app:'heli'},
+    {id:'ottawaSAH', name:'Ottawa SAHルール', app:'heli'},
+    {id:'nexus', name:'NEXUS頚椎基準', app:'heli'},
+    {id:'ccr', name:'Canadian C-Spineルール (CCR)', app:'heli'},
+    {id:'ottawaAnkle', name:'Ottawa足関節/中足部ルール', app:'heli'},
+    {id:'ottawaKnee', name:'Ottawa膝ルール', app:'heli'},
+    {id:'fisher', name:'Fisher分類', app:'heli'},
+    {id:'huntHess', name:'Hunt and Hess分類', app:'heli'},
+    {id:'wfns', name:'WFNS分類', app:'heli'},
+  ]},
+  {group:'輸液・呼吸管理', items:[
+    {id:'hollidaySegar', name:'Holliday-Segar式(小児輸液)', app:'both'},
+    {id:'tidalvol', name:'一回換気量(予測体重)', app:'heli'},
+  ]},
+  {group:'循環器・血栓リスク', items:[
+    {id:'wellsdvt', name:'Wellsスコア for DVT', app:'heli'},
+    {id:'wellspe', name:'Wellsスコア for PE', app:'heli'},
+    {id:'geneva', name:'簡易版改訂Genevaスコア', app:'heli'},
+    {id:'perc', name:'PERCルール', app:'heli'},
+    {id:'heart', name:'HEARTスコア', app:'heli'},
+    {id:'timi', name:'TIMIリスクスコア', app:'heli'},
+  ]},
+  {group:'感染症・全身炎症', items:[
+    {id:'sirs', name:'SIRSスコア', app:'heli'},
+    {id:'curb65', name:'CURB-65スコア', app:'heli'},
+  ]},
+  {group:'外傷重症度・トリアージ', items:[
+    {id:'iss', name:'AIS / ISS 重症度トレーナー', app:'heli'},
+    {id:'jtas', name:'JTAS簡易目安(主訴+バイタルサイン)', app:'heli'},
+  ]},
+];
+
+function appTag(app){
+  return ''; // ポケット支援ツールでは候補ラベルを表示しない
+
+  if(app==='peds') return '<span class="tag peds">小児アプリ候補</span>';
+  if(app==='heli') return '<span class="tag heli">救急ヘリ候補</span>';
+  return '<span class="tag both">両方で候補</span>';
+}
+
+let current = 'jcs';
+let navQuery = '';
+let navChipFilter = null; // group name or null
+let navListExpanded = false; // mobile: list collapsed until searched or expanded
+
+function matchesQuery(it, g){
+  if(navChipFilter && g.group!==navChipFilter) return false;
+  if(!navQuery) return true;
+  const hay = (it.name+g.group).toLowerCase();
+  return hay.includes(navQuery.toLowerCase());
+}
+
+function renderNav(){
+  const root = document.getElementById('navRoot');
+  const prevInput = root.querySelector('#navSearchInput');
+  const hadFocus = prevInput && document.activeElement === prevInput;
+  const caret = hadFocus ? prevInput.selectionStart : null;
+
+  const searchHtml = `
+    <div class="nav-search">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" id="navSearchInput" placeholder="ツールを検索(例: 頭部外傷, 敗血症)" value="${navQuery.replace(/"/g,'&quot;')}" autocomplete="off">
+    </div>
+    <div class="nav-chips" id="navChips">
+      <button class="nchip${navChipFilter===null?' active':''}" data-g="">すべて</button>
+      ${TOOLS.map(g=>`<button class="nchip${navChipFilter===g.group?' active':''}" data-g="${g.group}">${g.group}</button>`).join('')}
+    </div>`;
+
+  let anyMatch = false;
+  let totalShown = 0;
+  const listHtml = TOOLS.map(g=>{
+    const items = g.items.filter(it=>matchesQuery(it,g));
+    if(!items.length) return '';
+    anyMatch = true; totalShown += items.length;
+    return `
+    <div class="navgroup">
+      <div class="glabel">${g.group}</div>
+      ${items.map(it=>`<button class="navitem${it.id===current?' active':''}" data-id="${it.id}"><span class="dot"></span>${it.name}</button>`).join('')}
+    </div>`;
+  }).join('');
+
+  const filtering = !!(navQuery || navChipFilter);
+  const showList = filtering || navListExpanded;
+  const toggleHtml = `<button class="nav-toggle" id="navToggleBtn">${showList ? '一覧を閉じる ▲' : `全${TOOLS.reduce((s,g)=>s+g.items.length,0)}ツールから選ぶ ▼`}</button>`;
+
+  root.innerHTML = searchHtml
+    + toggleHtml
+    + `<div class="navlist-wrap${showList?'':' collapsed-mobile'}">`
+    + (anyMatch ? listHtml : '<div class="nav-empty">一致するツールがありません</div>')
+    + `</div>`;
+
+  const input = root.querySelector('#navSearchInput');
+  input.addEventListener('input', (e)=>{ navQuery = e.target.value; renderNav(); });
+  if(hadFocus){ input.focus(); if(caret!==null) input.setSelectionRange(caret, caret); }
+
+  root.querySelectorAll('.nchip').forEach(b=>{
+    b.addEventListener('click', ()=>{ navChipFilter = b.dataset.g || null; navListExpanded = true; renderNav(); });
+  });
+  const toggleBtn = root.querySelector('#navToggleBtn');
+  if(toggleBtn) toggleBtn.addEventListener('click', ()=>{ navListExpanded = !navListExpanded; renderNav(); });
+  root.querySelectorAll('.navitem').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      current = b.dataset.id; renderNav(); renderMain();
+      const mainEl = document.getElementById('mainRoot');
+      if(window.innerWidth<=860 && mainEl) mainEl.scrollIntoView({behavior:'instant', block:'start'});
+    });
+  });
+}
+
+function levelClass(level){ return level==='good' ? 'level-good' : level==='bad' ? 'level-bad' : 'level-warn'; }
+
+function selectSumCard(fields, onChange){
+  const wrap = document.createElement('div');
+  wrap.className = 'card';
+  fields.forEach((f,fi)=>{
+    const fld = document.createElement('div'); fld.className='field';
+    fld.innerHTML = `<label class="flabel">${f.label}</label>` + (f.hint ? `<div class="fhint">${f.hint}</div>` : '');
+    const sel = document.createElement('select');
+    sel.dataset.fi = fi;
+    f.options.forEach((o,oi)=>{
+      const opt = document.createElement('option');
+      opt.value = oi; opt.textContent = o.label;
+      sel.appendChild(opt);
+    });
+    sel.addEventListener('change', onChange);
+    fld.appendChild(sel);
+    wrap.appendChild(fld);
+  });
+  wrap.getValues = () => Array.from(wrap.querySelectorAll('select')).map((s,i)=>fields[i].options[s.value].value);
+  return wrap;
+}
+
+function checklistCard(items, onChange){
+  const wrap = document.createElement('div'); wrap.className='card';
+  const list = document.createElement('div'); list.className='checklist';
+  items.forEach((it,i)=>{
+    const row = document.createElement('label'); row.className='check-row';
+    row.innerHTML = `<input type="checkbox" data-i="${i}">
+      <span class="crow-text"><span>${it.label}</span>${it.hint?`<span class="fhint" style="margin:2px 0 0">${it.hint}</span>`:''}</span>
+      <span class="pt">${it.value>0?'+':''}${it.value}</span>`;
+    row.querySelector('input').addEventListener('change', onChange);
+    list.appendChild(row);
+  });
+  wrap.appendChild(list);
+  wrap.getChecked = () => Array.from(wrap.querySelectorAll('input')).map(c=>c.checked);
+  return wrap;
+}
+
+function resultBox(score, label, verdict, level){
+  const el = document.createElement('div');
+  el.className = 'result ' + levelClass(level);
+  el.innerHTML = `<div><div class="score">${score}</div><div class="label">${label}</div></div><div class="verdict">${verdict}</div>`;
+  return el;
+}
+
+function head(title, sub, app){
+  const h = document.createElement('div'); h.className='tool-head';
+  h.innerHTML = `<div class="tags">${appTag(app)}</div><h2>${title}</h2><p class="sub">${sub}</p>`;
+  return h;
+}
+
+function sourceBox(lines){
+  const el = document.createElement('div'); el.className='source-box';
+  el.innerHTML = '出典<br>' + lines.map(l=>'・'+l).join('<br>');
+  return el;
+}
+
+function renderMain(){
+  const main = document.getElementById('mainRoot');
+  main.innerHTML = '';
+  main.appendChild((()=>{const d=document.createElement('div');d.className='disclaimer';d.innerHTML='<b>ご利用にあたって:</b> 本ツールは一次文献・学会ガイドラインをもとに構造化した個人開発の参考ツールです。医療機器としての認証・HOKUTOなど既存アプリの実装そのものではありません。臨床判断に用いる際は、必ず出典原文でカットオフ値・除外基準を確認し、指導医・監修医師のレビューを受けてください。';return d;})());
+
+  const builders = {
+    jcs: buildJCS, gcs: buildGCS, apgar: buildAPGAR, qsofa: buildQSOFA, sofa: buildSOFA,
+    bishop: buildBishop, westley: buildWestley, burn: buildBurn, baxter: buildBaxter,
+    cchr: buildCCHR, hollidaySegar: buildHS, tidalvol: buildTidalVol, wellsdvt: buildWellsDVT,
+    pecarn: buildPECARN, catch: buildCATCH, chalice: buildCHALICE, pecarnAbd: buildPECARNAbdominal,
+    noc: buildNOC, ottawaSAH: buildOttawaSAH, ccr: buildCCR,
+    silverman: buildSilverman, neoVitals: buildNeoVitals, kaup: buildKaup, rohrer: buildRohrer,
+    pedsVitals: buildPedsVitals, nexus: buildNexus, ottawaAnkle: buildOttawaAnkle, ottawaKnee: buildOttawaKnee,
+    fisher: buildFisher, huntHess: buildHuntHess, wfns: buildWFNS, wellspe: buildWellsPE,
+    geneva: buildGeneva, perc: buildPERC, heart: buildHEART, timi: buildTIMI,
+    sirs: buildSIRS, curb65: buildCURB65,
+    iss: buildISS, jtas: buildJTAS,
+  };
+  builders[current](main);
+
+  main.appendChild((()=>{const f=document.createElement('footer');f.className='foot';f.innerHTML='入力内容はこの端末内でのみ計算され、送信・保存はされません。<br>救急スコアツール集 v1.0 &middot; ' + TOOLS.reduce((s,g)=>s+g.items.length,0) + 'ツール収録';return f;})());
+}
+
+// ---------- JCS ----------
+function buildJCS(main){
+  main.appendChild(head('JCS (Japan Coma Scale)', '意識障害の分類(3-3-9度方式)', 'both'));
+  const rows = [
+    ['清明','0','意識清明である'],
+    ['I','I-1','見当識は保たれているが、意識清明ではない'],
+    ['I','I-2','見当識障害がある'],
+    ['I','I-3','自分の名前・生年月日が言えない'],
+    ['II','II-10','普通の呼びかけで開眼する'],
+    ['II','II-20','大声で呼びかけたり、強く揺すったりするなどで開眼する'],
+    ['II','II-30','痛み刺激を加えつつ、呼びかけを続けると辛うじて開眼する'],
+    ['III','III-100','痛みに対して払いのけるなどの動作をする'],
+    ['III','III-200','痛み刺激で手足を動かしたり、顔をしかめたりする'],
+    ['III','III-300','痛み刺激に対し全く反応しない'],
+  ];
+  const card = document.createElement('div'); card.className='card';
+  const tbl = document.createElement('table'); tbl.className='lookup';
+  tbl.innerHTML = `<thead><tr><th>群</th><th>スコア</th><th>反応</th></tr></thead>
+    <tbody>${rows.map((r,i)=>`<tr data-i="${i}"><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</tbody>`;
+  card.appendChild(tbl);
+  main.appendChild(card);
+  const res = resultBox('—','選択したスコア','行をクリックして選択','warn');
+  main.appendChild(res);
+  tbl.querySelectorAll('tbody tr').forEach(tr=>{
+    tr.addEventListener('click', ()=>{
+      tbl.querySelectorAll('tr').forEach(x=>x.classList.remove('picked'));
+      tr.classList.add('picked');
+      const i = tr.dataset.i;
+      res.className = 'result level-warn';
+      res.querySelector('.score').textContent = rows[i][1];
+      res.querySelector('.verdict').textContent = rows[i][2];
+    });
+  });
+  main.appendChild(sourceBox(['太田富雄 他. 意識障害の新しい分類法試案(3-3-9度方式). 脳神経外科. 1974;2(9):623-627.']));
+}
+
+// ---------- GCS ----------
+function buildGCS(main){
+  main.appendChild(head('GCS (Glasgow Coma Scale)', '意識障害の重症度評価(開眼・言語・運動)', 'heli'));
+  const fields = [
+    {label:'開眼 (Eye opening)', hint:'呼びかけても目を開けない場合は痛み刺激(胸骨圧迫や爪床圧迫など)で確認する。', options:[
+      {label:'自発的に開眼 (E4)',value:4},{label:'呼びかけで開眼 (E3)',value:3},
+      {label:'痛み刺激で開眼 (E2)',value:2},{label:'開眼しない (E1)',value:1}]},
+    {label:'言語反応 (Verbal response)', hint:'挿管などで発語不能な場合は本ツールでは便宜上V1として扱うが、実運用では「VT(評価不能)」と別記するのが一般的。', options:[
+      {label:'見当識あり (V5)',value:5},{label:'混乱した会話 (V4)',value:4},
+      {label:'不適当な言葉 (V3)',value:3},{label:'理解不能な発声 (V2)',value:2},{label:'発語なし (V1)',value:1}]},
+    {label:'運動反応 (Motor response)', hint:'「局在化」= 痛み刺激を加えた部位に反対側の手を持ってこようとする動き。「逃避」=刺激から遠ざかるだけの動き。', options:[
+      {label:'命令に従う (M6)',value:6},{label:'痛み部位に手を持ってくる/局在化 (M5)',value:5},
+      {label:'逃避反応 (M4)',value:4},{label:'異常屈曲・除皮質硬直 (M3)',value:3},
+      {label:'伸展反応・除脳硬直 (M2)',value:2},{label:'反応なし (M1)',value:1}]},
+  ];
+  const res = resultBox('—','E+V+Mの合計 (3〜15点)','','warn');
+  const update = ()=>{
+    const vals = card.getValues();
+    const total = vals.reduce((a,b)=>a+b,0);
+    let verdict, level;
+    if(total>=13){verdict='軽症';level='good';}
+    else if(total>=9){verdict='中等症';level='warn';}
+    else {verdict='重症(気道確保などの介入を検討)';level='bad';}
+    res.className = 'result ' + levelClass(level);
+    res.querySelector('.score').textContent = total;
+    res.querySelector('.verdict').textContent = `E${vals[0]}V${vals[1]}M${vals[2]} ／ ${verdict}`;
+  };
+  const card = selectSumCard(fields, update);
+  main.appendChild(card);
+  main.appendChild(res);
+  update();
+  main.appendChild(sourceBox(['Teasdale G, Jennett B. Assessment of coma and impaired consciousness. Lancet. 1974;2(7872):81-84.','挿管などで発語不能な場合はVを評価不能(VT)として別記するのが一般的。']));
+}
+
+// ---------- APGAR ----------
+function buildAPGAR(main){
+  main.appendChild(head('APGARスコア', '出生1分後・5分後に評価する新生児の初期状態評価', 'both'));
+  const fields = [
+    {label:'皮膚色 (Appearance)', hint:'「体幹ピンク・四肢チアノーゼ」は正期産児でもよく見られる中間評価(生後すぐは四肢の血流が末梢まで届きにくいため)。', options:[
+      {label:'チアノーゼ・蒼白 (全身)',value:0},{label:'体幹ピンク・四肢チアノーゼ',value:1},{label:'全身ピンク',value:2}]},
+    {label:'心拍数 (Pulse)', hint:'聴診器またはへその緒の拍動で確認。100回/分が閾値。', options:[
+      {label:'触知不能',value:0},{label:'100回/分未満',value:1},{label:'100回/分以上',value:2}]},
+    {label:'反射性刺激反応 (Grimace)', hint:'鼻腔吸引や足底刺激など、軽い刺激を与えたときの反応を見る項目。', options:[
+      {label:'反応なし',value:0},{label:'顔をしかめる',value:1},{label:'咳・くしゃみ・啼泣などの反応',value:2}]},
+    {label:'筋緊張 (Activity)', hint:'四肢を持ち上げて離したときの動きや、全体的な筋緊張の様子で判断する。', options:[
+      {label:'弛緩',value:0},{label:'四肢を軽度屈曲',value:1},{label:'活発に動く',value:2}]},
+    {label:'呼吸 (Respiration)', hint:'力強い泣き声=良好な呼吸努力のサイン。', options:[
+      {label:'なし',value:0},{label:'弱い・不規則',value:1},{label:'良好な啼泣',value:2}]},
+  ];
+  const res = resultBox('—','合計点 (0〜10点)','','warn');
+  const update = ()=>{
+    const total = card.getValues().reduce((a,b)=>a+b,0);
+    let verdict, level;
+    if(total>=7){verdict='正常';level='good';}
+    else if(total>=4){verdict='第一度仮死';level='warn';}
+    else {verdict='第二度仮死(蘇生対応を検討)';level='bad';}
+    res.className='result '+levelClass(level);
+    res.querySelector('.score').textContent = total;
+    res.querySelector('.verdict').textContent = verdict;
+  };
+  const card = selectSumCard(fields, update);
+  main.appendChild(card);
+  main.appendChild(res);
+  update();
+  main.appendChild(sourceBox(['Apgar V. A proposal for a new method of evaluation of the newborn infant. Curr Res Anesth Analg. 1953;32(4):260-267. PMID: 13083014.','出生1分後・5分後の2時点で評価するのが標準。5分後も低値の場合は10分後も再評価。']));
+}
+
+// ---------- qSOFA ----------
+function buildQSOFA(main){
+  main.appendChild(head('qSOFA', '敗血症のベッドサイドスクリーニング', 'heli'));
+  const items = [
+    {label:'呼吸数 ≥22回/分', hint:'安静時に1分間実測した呼吸回数。', value:1},
+    {label:'意識変容 (GCS<15)', hint:'普段と比べて、ぼんやりする・応答が鈍いなど「いつもと様子が違う」状態を含む。', value:1},
+    {label:'収縮期血圧 ≤100mmHg', hint:'普段の血圧が高めの人ではこの基準でも「相対的低血圧」を見逃しうる点に注意。', value:1},
+  ];
+  const res = resultBox('—','合計点 (0〜3点)','','warn');
+  const update = ()=>{
+    const total = card.getChecked().filter(Boolean).length;
+    let verdict, level;
+    if(total>=2){verdict='高リスク:敗血症を疑い精査・SOFA評価へ';level='bad';}
+    else {verdict='低リスク(ただし臨床的にはSOFA/所見を優先)';level='good';}
+    res.className='result '+levelClass(level);
+    res.querySelector('.score').textContent = total;
+    res.querySelector('.verdict').textContent = verdict;
+  };
+  const card = checklistCard(items, update);
+  main.appendChild(card);
+  main.appendChild(res);
+  update();
+  main.appendChild(sourceBox(['Seymour CW, et al. Assessment of Clinical Criteria for Sepsis (Sepsis-3). JAMA. 2016;315(8):762-774.']));
+}
+
+// ---------- SOFA ----------
+function buildSOFA(main){
+  main.appendChild(head('SOFAスコア', '6臓器系の機能不全を0〜4点で評価し合計する', 'heli'));
+  const fields = [
+    {label:'呼吸 (PaO₂/FiO₂, mmHg)', hint:'PaO2(動脈血酸素分圧)をFiO2(吸入酸素濃度、room airなら0.21)で割った値。人工呼吸器の設定画面や血液ガス分析装置が自動計算してくれることも多い。', options:[
+      {label:'≥400',value:0},{label:'<400',value:1},{label:'<300',value:2},
+      {label:'<200(+呼吸補助)',value:3},{label:'<100(+呼吸補助)',value:4}]},
+    {label:'凝固 (血小板, ×10³/µL)', hint:'血算(CBC)の血小板数。', options:[
+      {label:'≥150',value:0},{label:'<150',value:1},{label:'<100',value:2},{label:'<50',value:3},{label:'<20',value:4}]},
+    {label:'肝 (総ビリルビン, mg/dL)', hint:'肝機能の血液検査項目。1mg/dL=17.1µmol/L。', options:[
+      {label:'<1.2',value:0},{label:'1.2〜1.9',value:1},{label:'2.0〜5.9',value:2},{label:'6.0〜11.9',value:3},{label:'≥12.0',value:4}]},
+    {label:'循環', hint:'DOA=ドパミン、DOB=ドブタミン、Epi=アドレナリン、Norepi=ノルアドレナリン。γ(ガンマ)は体重換算の持続投与速度(μg/kg/分)。カテコラミン未使用で血圧が保たれていれば上位2つを選択。', options:[
+      {label:'平均血圧≥70mmHg',value:0},{label:'平均血圧<70mmHg',value:1},
+      {label:'DOA≤5γ or DOB(任意量)',value:2},{label:'DOA>5γ or Epi≤0.1γ or Norepi≤0.1γ',value:3},
+      {label:'DOA>15γ or Epi>0.1γ or Norepi>0.1γ',value:4}]},
+    {label:'中枢神経 (GCS)', hint:'GCS(グラスゴー・コーマ・スケール)の合計点。本ツールの「GCS」計算機で算出した値を使用可。', options:[
+      {label:'15',value:0},{label:'13〜14',value:1},{label:'10〜12',value:2},{label:'6〜9',value:3},{label:'<6',value:4}]},
+    {label:'腎 (Cr mg/dL または尿量)', hint:'血清クレアチニン値、または1日尿量のいずれか悪い方を採用する。', options:[
+      {label:'<1.2',value:0},{label:'1.2〜1.9',value:1},{label:'2.0〜3.4',value:2},
+      {label:'3.5〜4.9 または尿量<500mL/日',value:3},{label:'≥5.0 または尿量<200mL/日',value:4}]},
+  ];
+  const res = resultBox('—','合計点 (0〜24点)','','warn');
+  const update = ()=>{
+    const total = card.getValues().reduce((a,b)=>a+b,0);
+    let level = total>=10?'bad': total>=6?'warn':'good';
+    res.className='result '+levelClass(level);
+    res.querySelector('.score').textContent = total;
+    res.querySelector('.verdict').textContent = 'ベースラインから2点以上の急上昇は敗血症の判定基準(Sepsis-3)の一部';
+  };
+  const card = selectSumCard(fields, update);
+  main.appendChild(card);
+  main.appendChild(res);
+  update();
+  main.appendChild(sourceBox(['Vincent JL, et al. The SOFA score. Intensive Care Med. 1996;22(7):707-710.','Singer M, et al. Sepsis-3定義. JAMA. 2016;315(8):801-810.']));
+}
+
+// ---------- Bishop ----------
+function buildBishop(main){
+  main.appendChild(head('Bishopスコア', '分娩誘発前の子宮頸管成熟度評価', 'heli'));
+  const fields = [
+    {label:'頸管開大度', options:[{label:'0cm',value:0},{label:'1〜2cm',value:1},{label:'3〜4cm',value:2},{label:'5cm以上',value:3}]},
+    {label:'頸管展退度', options:[{label:'0〜30%',value:0},{label:'40〜50%',value:1},{label:'60〜70%',value:2},{label:'80%以上',value:3}]},
+    {label:'Station(児頭下降度)', hint:'坐骨棘の高さを0として、それより頭側をマイナス、尾側をプラスで表す内診所見。', options:[{label:'-3',value:0},{label:'-2',value:1},{label:'-1〜0',value:2},{label:'+1〜+2',value:3}]},
+    {label:'頸管の硬さ', hint:'内診で指を入れた際の頸管組織の抵抗感。', options:[{label:'硬',value:0},{label:'中等度',value:1},{label:'軟',value:2}]},
+    {label:'子宮口の位置', hint:'腟内での子宮頸部の向き。分娩が近づくほど腟軸に近い前方へ移動する。', options:[{label:'後方',value:0},{label:'中央',value:1},{label:'前方',value:2}]},
+  ];
+  const res = resultBox('—','合計点 (0〜13点)','','warn');
+  const update = ()=>{
+    const total = card.getValues().reduce((a,b)=>a+b,0);
+    let verdict, level;
+    if(total>=8){verdict='頸管成熟(誘発分娩の成功率が高い)';level='good';}
+    else if(total>=5){verdict='中間';level='warn';}
+    else {verdict='未成熟';level='bad';}
+    res.className='result '+levelClass(level);
+    res.querySelector('.score').textContent = total;
+    res.querySelector('.verdict').textContent = verdict;
+  };
+  const card = selectSumCard(fields, update);
+  main.appendChild(card);
+  main.appendChild(res);
+  update();
+  main.appendChild(sourceBox(['Bishop EH. Pelvic Scoring for Elective Induction. Obstet Gynecol. 1964;24:266-268.']));
+}
+
+// ---------- Westley croup ----------
+function buildWestley(main){
+  main.appendChild(head('Westleyクループスコア', 'クループ症候群(急性喉頭気管気管支炎)の重症度', 'peds'));
+  const fields = [
+    {label:'意識レベル', hint:'ぐったりしている・周囲への反応が乏しいなどの見当識低下があれば重症のサイン。', options:[{label:'正常(睡眠含む)',value:0},{label:'見当識低下',value:5}]},
+    {label:'チアノーゼ', hint:'口唇や爪床の色を確認。啼泣時など興奮時にしか出ない場合と、安静時にも見られる場合を区別する。', options:[{label:'なし',value:0},{label:'興奮時あり',value:4},{label:'安静時あり',value:5}]},
+    {label:'吸気性喘鳴 (Stridor)', hint:'吸気時にヒューヒュー・ゼーゼーという高調音が聴こえるか。聴診器なしで聞こえる場合はより重症。', options:[{label:'なし',value:0},{label:'興奮時',value:1},{label:'安静時',value:2}]},
+    {label:'気道入気音 (Air entry)', hint:'聴診で呼吸音がどの程度聞こえるか(換気量の目安)。', options:[{label:'正常',value:0},{label:'減弱',value:1},{label:'著明に減弱',value:2}]},
+    {label:'陥没呼吸 (Retraction)', hint:'肋間・胸骨上・肋骨弓下などが呼吸のたびに凹む所見。', options:[{label:'なし',value:0},{label:'軽度',value:1},{label:'中等度',value:2},{label:'高度',value:3}]},
+  ];
+  const res = resultBox('—','合計点 (0〜17点)','','warn');
+  const update = ()=>{
+    const total = card.getValues().reduce((a,b)=>a+b,0);
+    let verdict, level;
+    if(total<=2){verdict='軽症';level='good';}
+    else if(total<=7){verdict='中等症';level='warn';}
+    else if(total<=11){verdict='重症';level='bad';}
+    else {verdict='呼吸不全切迫(直ちに気道対応)';level='bad';}
+    res.className='result '+levelClass(level);
+    res.querySelector('.score').textContent = total;
+    res.querySelector('.verdict').textContent = verdict;
+  };
+  const card = selectSumCard(fields, update);
+  main.appendChild(card);
+  main.appendChild(res);
+  update();
+  main.appendChild(sourceBox(['Westley CR, et al. Nebulized racemic epinephrine by IPPB for the treatment of croup. Am J Dis Child. 1978;132(5):484-487.']));
+}
+
+// ---------- Burn area ----------
+function buildBurn(main){
+  main.appendChild(head('熱傷面積(9の法則 / 5の法則)', '体表面積(%TBSA)を部位ごとのチェックで積算', 'both'));
+  const modes = {
+    adult: {label:'成人(9の法則)', regions:[
+      ['頭部',9],['右上肢',9],['左上肢',9],['体幹前面',18],['体幹後面',18],['右下肢',18],['左下肢',18],['会陰部',1]]},
+    infant: {label:'幼児(5の法則)', regions:[
+      ['頭部',20],['右上肢',10],['左上肢',10],['体幹前面',20],['体幹後面',20],['右下肢',10],['左下肢',10]]},
+    child: {label:'小児(5の法則)', regions:[
+      ['頭部',15],['右上肢',10],['左上肢',10],['体幹前面',20],['体幹後面',20],['右下肢',15],['左下肢',15]]},
+  };
+  let mode = 'adult';
+  const toggle = document.createElement('div'); toggle.className='mode-toggle';
+  Object.entries(modes).forEach(([k,v])=>{
+    const b = document.createElement('button'); b.className='mode-btn'+(k===mode?' active':''); b.textContent=v.label; b.dataset.k=k;
+    toggle.appendChild(b);
+  });
+  main.appendChild(toggle);
+
+  const holder = document.createElement('div');
+  main.appendChild(holder);
+  const res = resultBox('—','%TBSA(合計体表面積%)','','warn');
+  main.appendChild(res);
+
+  function renderMode(){
+    holder.innerHTML='';
+    toggle.querySelectorAll('.mode-btn').forEach(b=>b.classList.toggle('active', b.dataset.k===mode));
+    const items = modes[mode].regions.map(([label,value])=>({label:`${label} (${value}%)`, value}));
+    const update = ()=>{
+      const total = card.getChecked().reduce((sum,c,i)=> sum + (c?items[i].value:0), 0);
+      res.className = 'result level-warn';
+      res.querySelector('.score').textContent = total+'%';
+      res.querySelector('.verdict').textContent = 'Baxterの公式の熱傷面積%として利用可';
+    };
+    const card = checklistCard(items, update);
+    holder.appendChild(card);
+    update();
+  }
+  toggle.querySelectorAll('.mode-btn').forEach(b=>b.addEventListener('click', ()=>{ mode=b.dataset.k; renderMode(); }));
+  renderMode();
+  main.appendChild(sourceBox([
+    '一般社団法人日本熱傷学会 熱傷診療ガイドライン改訂第3版.',
+    'Rule of Nines. In: StatPearls [Internet]. 2023. PMID: 30020659.',
+    '手掌法(手首〜指の患者手掌部)は1%として局所評価に併用。',
+  ]));
+}
+
+// ---------- Baxter formula ----------
+function buildBaxter(main){
+  main.appendChild(head('Baxter (Parkland) の公式', '熱傷受傷後24時間の輸液投与量を算出', 'both'));
+  const card = document.createElement('div'); card.className='card';
+  card.innerHTML = `
+    <div class="two-col">
+      <div class="field"><label class="flabel">体重 (kg)</label><input type="number" id="bw" value="60" min="0" step="0.1"></div>
+      <div class="field"><label class="flabel">熱傷面積 %TBSA</label><div class="fhint">%TBSAが分からない場合は「熱傷面積(9の法則/5の法則)」ツールで算出した値をここに入力できます。</div><input type="number" id="tbsa" value="20" min="0" max="100" step="1"></div>
+    </div>`;
+  main.appendChild(card);
+  const res = resultBox('—','24時間輸液総量 (mL) = 4 × 体重(kg) × %TBSA','','warn');
+  main.appendChild(res);
+  const detail = document.createElement('div'); detail.className='small-note';
+  main.appendChild(detail);
+  function update(){
+    const bw = parseFloat(card.querySelector('#bw').value)||0;
+    const tbsa = parseFloat(card.querySelector('#tbsa').value)||0;
+    const total = 4*bw*tbsa;
+    res.querySelector('.score').textContent = Math.round(total)+' mL';
+    res.querySelector('.verdict').textContent = '受傷時刻からの24時間積算量';
+    detail.innerHTML = `最初の8時間: <b>${Math.round(total/2)} mL</b>　残り16時間: <b>${Math.round(total/2)} mL</b>(受傷時刻を起点にカウント。輸液開始が遅れた場合は残り時間で調整)`;
+  }
+  card.querySelectorAll('input').forEach(i=>i.addEventListener('input', update));
+  update();
+  main.appendChild(sourceBox(['Baxter CR, Shires T. Physiological response to crystalloid resuscitation of severe burns. Ann N Y Acad Sci. 1968;150(3):874-894.','日本熱傷学会 熱傷診療ガイドライン改訂第3版(輸液療法の項)。小児は加えて維持輸液(Holliday-Segar式)を上乗せする点に注意。']));
+}
+
+// ---------- CCHR ----------
+function buildCCHR(main){
+  main.appendChild(head('カナダ頭部CTルール (CCHR)', '軽症頭部外傷(GCS13〜15)におけるCT適応判断', 'heli'));
+  const highItems = [
+    {label:'GCS<15 (受傷2時間後の評価)', hint:'受傷直後ではなく、受傷から2時間経過した時点でのGCSを評価する。', value:1},
+    {label:'開放骨折または陥没骨折の疑い', value:1},
+    {label:'頭蓋底骨折の兆候(髄液漏・ラクーン様眼窩周囲出血・Battle徴候など)', hint:'ラクーン様眼窩周囲出血=両目の周りの内出血。Battle徴候=耳の後ろの内出血。', value:1},
+    {label:'嘔吐2回以上', value:1},
+    {label:'年齢65歳以上', value:1},
+  ];
+  const medItems = [
+    {label:'受傷前の健忘が30分以上', hint:'受傷前の出来事を30分以上さかのぼって思い出せない(逆行性健忘)。', value:1},
+    {label:'危険な受傷機転(歩行者はねられ、車外放出、高所転落など)', value:1},
+  ];
+  main.appendChild((()=>{const p=document.createElement('div');p.className='small-note';p.style.marginBottom='4px';p.textContent='適用対象: GCS13〜15かつ、受傷後の意識消失・健忘・見当識障害のいずれかを伴う成人の軽症頭部外傷。';return p;})());
+
+  const h = document.createElement('div'); h.className='flabel'; h.style.margin='4px 0'; h.textContent='高リスク項目(いずれか該当で神経外科的介入の可能性 → CT推奨)';
+  main.appendChild(h);
+  const res = resultBox('—','該当項目の判定','','warn');
+  const updateAll = ()=>{
+    const highChecked = highCard.getChecked().some(Boolean);
+    const medChecked = medCard.getChecked().some(Boolean);
+    let verdict, level, score;
+    if(highChecked){verdict='高リスク該当:CT撮影を推奨(神経外科的介入の可能性)';level='bad';score='高リスク';}
+    else if(medChecked){verdict='中リスク該当:CT撮影を推奨(重要な脳損傷の検出目的)';level='warn';score='中リスク';}
+    else {verdict='該当項目なし:CT不要の可能性(臨床所見を優先)';level='good';score='該当なし';}
+    res.className='result '+levelClass(level);
+    res.querySelector('.score').textContent = score;
+    res.querySelector('.verdict').textContent = verdict;
+  };
+  const highCard = checklistCard(highItems, updateAll);
+  main.appendChild(highCard);
+  const h2 = document.createElement('div'); h2.className='flabel'; h2.style.margin='14px 0 4px'; h2.textContent='中リスク項目';
+  main.appendChild(h2);
+  const medCard = checklistCard(medItems, updateAll);
+  main.appendChild(medCard);
+  main.appendChild(res);
+  updateAll();
+  main.appendChild(sourceBox(['Stiell IG, et al. The Canadian CT Head Rule for patients with minor head injury. Lancet. 2001;357(9266):1391-1396.']));
+}
+
+// ---------- Holliday-Segar ----------
+function buildHS(main){
+  main.appendChild(head('Holliday-Segar式 (4-2-1ルール)', '小児の維持輸液量(体重ベース)', 'both'));
+  const card = document.createElement('div'); card.className='card';
+  card.innerHTML = `<div class="field"><label class="flabel">体重 (kg)</label><input type="number" id="wt" value="15" min="0" step="0.1"></div>`;
+  main.appendChild(card);
+  const res = resultBox('—','維持輸液速度 (mL/hr)','','warn');
+  main.appendChild(res);
+  const detail = document.createElement('div'); detail.className='small-note';
+  main.appendChild(detail);
+  function update(){
+    const wt = parseFloat(card.querySelector('#wt').value)||0;
+    let rate;
+    if(wt<=10) rate = 4*wt;
+    else if(wt<=20) rate = 40 + 2*(wt-10);
+    else rate = 60 + 1*(wt-20);
+    res.querySelector('.score').textContent = Math.round(rate*10)/10+' mL/hr';
+    res.querySelector('.verdict').textContent = '体重'+wt+'kgでの維持輸液速度';
+    detail.innerHTML = `1日量換算: 約 <b>${Math.round(rate*24)} mL/日</b>(内訳: 最初の10kg=100mL/kg/日、次の10kg=50mL/kg/日、20kg超過分=20mL/kg/日)`;
+  }
+  card.querySelector('#wt').addEventListener('input', update);
+  update();
+  main.appendChild(sourceBox(['Holliday MA, Segar WE. The maintenance need for water in parenteral fluid therapy. Pediatrics. 1957;19(5):823-832.','熱傷・脱水など病態による輸液量の上乗せ・制限は別途考慮が必要。']));
+}
+
+// ---------- Tidal volume / PBW ----------
+function buildTidalVol(main){
+  main.appendChild(head('一回換気量 (予測体重ベース)', '肺保護換気(ARDS等)設定に用いる6〜8mL/kg', 'heli'));
+  const card = document.createElement('div'); card.className='card';
+  card.innerHTML = `
+    <div class="two-col">
+      <div class="field"><label class="flabel">性別</label>
+        <select id="sex"><option value="m">男性</option><option value="f">女性</option></select></div>
+      <div class="field"><label class="flabel">身長 (cm)</label><input type="number" id="ht" value="165" min="0" step="0.5"></div>
+    </div>`;
+  main.appendChild(card);
+  const res = resultBox('—','予測体重 (PBW)','','warn');
+  main.appendChild(res);
+  const detail = document.createElement('div'); detail.className='small-note';
+  main.appendChild(detail);
+  function update(){
+    const sex = card.querySelector('#sex').value;
+    const ht = parseFloat(card.querySelector('#ht').value)||0;
+    const pbw = sex==='m' ? 50+0.91*(ht-152.4) : 45.5+0.91*(ht-152.4);
+    res.querySelector('.score').textContent = Math.round(pbw*10)/10+' kg';
+    res.querySelector('.verdict').textContent = '予測体重(Devine式)';
+    detail.innerHTML = `一回換気量の目安: <b>${Math.round(pbw*6)}〜${Math.round(pbw*8)} mL</b> (6〜8 mL/kg × PBW)`;
+  }
+  card.querySelectorAll('select,input').forEach(i=>i.addEventListener('input', update));
+  update();
+  main.appendChild(sourceBox(['ARDSnet. Ventilation with lower tidal volumes for ARDS. N Engl J Med. 2000;342(18):1301-1308.','Devine BJ. Gentamicin therapy. Drug Intell Clin Pharm. 1974;8:650-655.(予測体重式)']));
+}
+
+// ---------- Wells DVT ----------
+function buildWellsDVT(main){
+  main.appendChild(head('Wellsスコア for DVT', '深部静脈血栓症の臨床的可能性評価', 'heli'));
+  const items = [
+    {label:'活動性の悪性腫瘍', hint:'過去6か月以内に治療中、または緩和的治療中のがん。', value:1},
+    {label:'下肢麻痺・不全麻痺、または最近のギプス固定', value:1},
+    {label:'臥床3日以上、または12週以内の全身麻酔・区域麻酔を伴う大手術', value:1},
+    {label:'深部静脈の走行に一致した圧痛', hint:'表面をなぞるだけの圧痛ではなく、深部静脈が走る経路に沿った圧痛。', value:1},
+    {label:'下肢全体の腫脹', value:1},
+    {label:'健側と比べ下腿周径が3cm以上大きい', hint:'脛骨粗面から10cm下で左右の周径を実測して比較する。', value:1},
+    {label:'患側の圧痕性浮腫(pitting edema)', hint:'指で押すとへこみが残るタイプのむくみ。', value:1},
+    {label:'表在静脈の側副血行路の発達(静脈瘤ではない)', hint:'DVTで深部静脈が閉塞した結果、皮下の表在静脈が目立って発達すること。もともとの静脈瘤とは区別する。', value:1},
+    {label:'DVTの既往', value:1},
+    {label:'他の診断がDVTと同等以上に有力', hint:'蜂窩織炎・筋肉痛など、DVT以外の原因の方が疑わしい場合はマイナス点。', value:-2},
+  ];
+  const res = resultBox('—','合計点','','warn');
+  const update = ()=>{
+    const total = card.getChecked().reduce((sum,c,i)=> sum + (c?items[i].value:0), 0);
+    let verdict, level;
+    if(total>=2){verdict='DVTの可能性が高い:Dダイマー/エコー検査を推奨';level='bad';}
+    else {verdict='DVTの可能性は低い';level='good';}
+    res.className='result '+levelClass(level);
+    res.querySelector('.score').textContent = total;
+    res.querySelector('.verdict').textContent = verdict;
+  };
+  const card = checklistCard(items, update);
+  main.appendChild(card);
+  main.appendChild(res);
+  update();
+  main.appendChild(sourceBox(['Wells PS, et al. Value of assessment of pretest probability of deep-vein thrombosis. Lancet. 1997;350(9094):1795-1798.']));
+}
+
+// ---------- PECARN pediatric head trauma rule ----------
+function buildPECARN(main){
+  main.appendChild(head('PECARN 小児頭部外傷ルール', '軽症小児頭部外傷における年齢別・段階的CT適応判断', 'both'));
+  main.appendChild((()=>{const p=document.createElement('div');p.className='small-note';p.style.marginBottom='10px';p.textContent='適用対象: GCS14〜15の軽症小児頭部外傷。年齢帯によって評価する項目・アルゴリズムが異なる(Kuppermann N, et al. Lancet. 2009)。';return p;})());
+
+  const toggle = document.createElement('div'); toggle.className='mode-toggle';
+  const modes = {under2:'2歳未満', over2:'2歳以上'};
+  Object.entries(modes).forEach(([k,v])=>{
+    const b=document.createElement('button'); b.className='mode-btn'+(k==='under2'?' active':''); b.textContent=v; b.dataset.k=k;
+    toggle.appendChild(b);
+  });
+  main.appendChild(toggle);
+  const holder = document.createElement('div');
+  main.appendChild(holder);
+  let mode='under2';
+
+  const step1Items = {
+    under2: [
+      {label:'GCS≤14、または受傷後の意識障害・不穏・応答の遅さなど精神状態の異常', hint:'保護者から見て「ぼーっとしている」「あやしても反応が鈍い」なども含む。', value:1},
+      {label:'頭蓋骨の触知可能な陥没・骨折を疑う所見', hint:'頭皮の上から触れて、骨が凹んでいる・段差があると感じる所見。', value:1},
+    ],
+    over2: [
+      {label:'GCS≤14、または受傷後の意識障害・不穏・応答の遅さなど精神状態の異常', value:1},
+      {label:'頭蓋底骨折の兆候(髄液漏、ラクーン様眼窩周囲出血、Battle徴候、鼓室内出血など)', hint:'ラクーン様眼窩周囲出血=両目の周りが浣熊のように内出血する所見。Battle徴候=耳の後ろの内出血。', value:1},
+    ],
+  };
+  const step2Items = {
+    under2: [
+      {label:'後頭部・頭頂部・側頭部の頭皮血腫', hint:'前頭部の血腫は含まない(前頭部は比較的リスクが低いとされる)。', value:1},
+      {label:'5秒以上の意識消失の既往', value:1},
+      {label:'重症な受傷機転(車外放出、同乗者死亡、横転事故、ヘルメットなし歩行者/自転車と自動車の衝突、0.9m超の高所からの転落、高エネルギー物体による頭部打撲)', value:1},
+      {label:'普段と様子が異なる(保護者評価)', hint:'哺乳不良・あやしても笑わないなど、保護者が「いつもと違う」と感じる所見全般。', value:1},
+    ],
+    over2: [
+      {label:'意識消失の既往', value:1},
+      {label:'嘔吐', hint:'1回のみでも該当。回数や持続時間は問わない。', value:1},
+      {label:'重症な受傷機転(車外放出、同乗者死亡、横転事故、ヘルメットなし歩行者/自転車と自動車の衝突、1.5m超の高所からの転落、高エネルギー物体による頭部打撲)', value:1},
+      {label:'高度な頭痛', value:1},
+    ],
+  };
+
+  function renderMode(){
+    holder.innerHTML='';
+    toggle.querySelectorAll('.mode-btn').forEach(b=>b.classList.toggle('active', b.dataset.k===mode));
+
+    const h1=document.createElement('div'); h1.className='flabel'; h1.style.margin='4px 0'; h1.textContent='第1段階:高リスク項目(いずれか該当でCT推奨)';
+    holder.appendChild(h1);
+    const card1 = checklistCard(step1Items[mode], ()=>update());
+    holder.appendChild(card1);
+
+    const step2wrap = document.createElement('div');
+    const h2=document.createElement('div'); h2.className='flabel'; h2.style.margin='14px 0 4px'; h2.textContent='第2段階:中間リスク項目(第1段階が全て陰性の場合に評価)';
+    step2wrap.appendChild(h2);
+    const card2 = checklistCard(step2Items[mode], ()=>update());
+    step2wrap.appendChild(card2);
+    holder.appendChild(step2wrap);
+
+    const res = resultBox('—','判定','','good');
+    holder.appendChild(res);
+
+    function update(){
+      const highAny = card1.getChecked().some(Boolean);
+      const midCount = card2.getChecked().filter(Boolean).length;
+      step2wrap.style.opacity = highAny ? '0.4' : '1';
+      step2wrap.style.pointerEvents = highAny ? 'none' : 'auto';
+      let score, verdict, level;
+      if(highAny){
+        score='高リスク'; level='bad';
+        verdict='CT撮影を推奨(臨床的に重要な脳損傷のリスクが高い)';
+      } else if(midCount>0){
+        score='中間リスク'; level='warn';
+        verdict = mode==='under2'
+          ? '経過観察 or CT撮影を検討(該当項目数・年齢<3か月・症状増悪・保護者の意向などを踏まえ医師が判断)'
+          : '経過観察 or CT撮影を検討(該当項目数・症状増悪などを踏まえ医師が判断)';
+      } else {
+        score='非常に低リスク'; level='good';
+        verdict='CT撮影は推奨されない(臨床的に重要な脳損傷の可能性は非常に低い)';
+      }
+      res.className='result '+levelClass(level);
+      res.querySelector('.score').textContent = score;
+      res.querySelector('.verdict').textContent = verdict;
+    }
+    update();
+  }
+  toggle.querySelectorAll('.mode-btn').forEach(b=>b.addEventListener('click', ()=>{ mode=b.dataset.k; renderMode(); }));
+  renderMode();
+
+  main.appendChild(sourceBox(['Kuppermann N, et al. Identification of children at very low risk of clinically-important brain injuries after head trauma (PECARN). Lancet. 2009;374(9696):1160-1170.','第1段階が陰性かつ第2段階も全て陰性の場合のみ「非常に低リスク」。第2段階が1項目でも該当すれば経過観察とCTのどちらを選ぶか臨床判断が必要(原著論文のFigureに基づく)。']));
+}
+
+// ---------- CATCH ----------
+function buildCATCH(main){
+  main.appendChild(head('CATCH 小児頭部外傷ルール', '軽症小児頭部外傷(GCS13〜15)におけるCT適応判断(カナダ発)', 'both'));
+  main.appendChild((()=>{const p=document.createElement('div');p.className='small-note';p.style.marginBottom='4px';p.textContent='適用対象: 受傷後24時間以内、GCS13〜15で、目撃された意識消失・見当識障害・健忘・(2歳未満は)易刺激性のいずれかを伴う小児頭部外傷。';return p;})());
+  const highItems = [
+    {label:'GCS<15(受傷2時間後の評価)', value:1},
+    {label:'開放骨折または陥没骨折の疑い', value:1},
+    {label:'増悪する頭痛の訴え', value:1},
+    {label:'診察上の易刺激性(irritability)', hint:'あやしても機嫌が直らない、普段以上にぐずる・泣き止まないなど。', value:1},
+  ];
+  const medItems = [
+    {label:'頭蓋底骨折の兆候(髄液耳漏・鼻漏、ラクーン様眼窩周囲出血、Battle徴候など)', hint:'髄液漏=耳や鼻からサラサラした透明〜薄い血性の液が持続的に流れる所見。', value:1},
+    {label:'大きく波動性のある頭皮血腫', hint:'触れると内部に液体がある感触(ぶよぶよ)のある大きな血腫。', value:1},
+    {label:'危険な受傷機転(交通外傷、3フィート/5段以上の高所からの転落、ヘルメットなし自転車事故など)', value:1},
+  ];
+  const res = resultBox('—','判定','','good');
+  const updateAll = ()=>{
+    const highAny = highCard.getChecked().some(Boolean);
+    const medAny = medCard.getChecked().some(Boolean);
+    let verdict, level, score;
+    if(highAny){score='高リスク'; verdict='CT撮影を推奨(神経外科的介入の可能性)'; level='bad';}
+    else if(medAny){score='中リスク'; verdict='CT撮影を推奨(脳損傷検出目的)'; level='warn';}
+    else {score='該当なし'; verdict='CT不要の可能性(臨床所見を優先)'; level='good';}
+    res.className='result '+levelClass(level);
+    res.querySelector('.score').textContent = score;
+    res.querySelector('.verdict').textContent = verdict;
+  };
+  main.appendChild((()=>{const h=document.createElement('div');h.className='flabel';h.style.margin='4px 0';h.textContent='高リスク項目(神経外科的介入の予測)';return h;})());
+  const highCard = checklistCard(highItems, updateAll);
+  main.appendChild(highCard);
+  main.appendChild((()=>{const h=document.createElement('div');h.className='flabel';h.style.margin='14px 0 4px';h.textContent='中リスク項目(脳損傷のCT検出の予測)';return h;})());
+  const medCard = checklistCard(medItems, updateAll);
+  main.appendChild(medCard);
+  main.appendChild(res);
+  updateAll();
+  main.appendChild(sourceBox(['Osmond MH, et al. CATCH: a clinical decision rule for the use of computed tomography in children with minor head injury. CMAJ. 2010;182(4):341-348.']));
+}
+
+// ---------- CHALICE ----------
+function buildCHALICE(main){
+  main.appendChild(head('CHALICE 小児頭部外傷ルール', '16歳未満の小児頭部外傷におけるCT適応判断(英国発)', 'both'));
+  main.appendChild((()=>{const p=document.createElement('div');p.className='small-note';p.style.marginBottom='4px';p.textContent='病歴・診察所見・受傷機転の3カテゴリーのいずれか1項目でも該当すればCT撮影を推奨。';return p;})());
+  const historyItems = [
+    {label:'目撃された5分超の意識消失', value:1},
+    {label:'5分超の健忘(前向性または逆行性)', hint:'前向性健忘=受傷後の出来事を覚えていない。逆行性健忘=受傷前の出来事を思い出せない。', value:1},
+    {label:'保護者からみて異常な傾眠傾向', hint:'普段の昼寝より明らかに眠りがち・起こしにくいなど。', value:1},
+    {label:'受傷後3回以上の嘔吐', value:1},
+    {label:'虐待(非偶発的外傷)の疑い', hint:'受傷機転の説明と所見が一致しない、複数の異なる時期のあざがあるなど。', value:1},
+    {label:'てんかんの既往がない患者の受傷後けいれん', value:1},
+  ];
+  const examItems = [
+    {label:'GCS<14(1歳未満はGCS<15)', value:1},
+    {label:'穿通性または陥没性頭蓋損傷の疑い、大泉門の膨隆(1歳未満)', hint:'大泉門=乳児の頭頂部にある骨のない柔らかい部分。張って盛り上がっていれば頭蓋内圧亢進を疑う。', value:1},
+    {label:'頭蓋底骨折の兆候(血性鼓膜、パンダ目、髄液漏、Battle徴候)', hint:'パンダ目=両目の周りの内出血。Battle徴候=耳の後ろの内出血。', value:1},
+    {label:'局在性の神経学的異常所見', hint:'片側だけの筋力低下・感覚異常など、左右差のある神経所見。', value:1},
+    {label:'1歳未満で5cmを超える打撲・腫脹・裂創', value:1},
+  ];
+  const mechItems = [
+    {label:'高速交通外傷(歩行者・自転車・同乗者、時速64km/40mile超)', value:1},
+    {label:'3m(10フィート)超の高所からの転落', value:1},
+    {label:'高速の物体・飛来物による受傷', value:1},
+  ];
+  const res = resultBox('—','判定','','good');
+  const updateAll = ()=>{
+    const any = [historyCard, examCard, mechCard].some(c=>c.getChecked().some(Boolean));
+    res.className='result '+levelClass(any?'bad':'good');
+    res.querySelector('.score').textContent = any?'該当あり':'該当なし';
+    res.querySelector('.verdict').textContent = any?'CT撮影を推奨':'CT不要の可能性(臨床所見を優先)';
+  };
+  main.appendChild((()=>{const h=document.createElement('div');h.className='flabel';h.style.margin='4px 0';h.textContent='病歴';return h;})());
+  const historyCard = checklistCard(historyItems, updateAll);
+  main.appendChild(historyCard);
+  main.appendChild((()=>{const h=document.createElement('div');h.className='flabel';h.style.margin='14px 0 4px';h.textContent='診察所見';return h;})());
+  const examCard = checklistCard(examItems, updateAll);
+  main.appendChild(examCard);
+  main.appendChild((()=>{const h=document.createElement('div');h.className='flabel';h.style.margin='14px 0 4px';h.textContent='受傷機転';return h;})());
+  const mechCard = checklistCard(mechItems, updateAll);
+  main.appendChild(mechCard);
+  main.appendChild(res);
+  updateAll();
+  main.appendChild(sourceBox(['Dunning J, et al. Derivation of the CHALICE decision rule for the head injured child. Arch Dis Child. 2006;91(11):885-891.']));
+}
+
+// ---------- PECARN abdominal ----------
+function buildPECARNAbdominal(main){
+  main.appendChild(head('PECARN 小児腹部外傷ルール', '鈍的腹部外傷における腹腔内損傷(要介入)の除外基準', 'both'));
+  main.appendChild((()=>{const p=document.createElement('div');p.className='small-note';p.style.marginBottom='4px';p.textContent='以下7項目が「すべて陰性」であれば、介入を要する腹腔内損傷の可能性は非常に低い(<0.1%)。1つでも該当すればCTを含む追加評価を臨床的に検討。';return p;})());
+  const items = [
+    {label:'腹壁外傷の所見、またはシートベルト徴候がある', hint:'シートベルト徴候=シートベルトの形に沿った皮下出血・擦過傷。深部臓器損傷のリスクが高い所見。', value:1},
+    {label:'GCS≤13(腹部外傷に関連する場合)', value:1},
+    {label:'腹部の圧痛がある', value:1},
+    {label:'胸壁外傷の所見(下位肋骨含む)がある', hint:'下位肋骨の骨折・打撲は肝臓や脾臓の損傷を合併しやすい。', value:1},
+    {label:'腹痛の訴えがある', value:1},
+    {label:'呼吸音の減弱がある', value:1},
+    {label:'嘔吐がある', value:1},
+  ];
+  const res = resultBox('—','判定','','good');
+  const update = ()=>{
+    const any = card.getChecked().some(Boolean);
+    res.className='result '+levelClass(any?'warn':'good');
+    res.querySelector('.score').textContent = any?'該当あり':'該当なし';
+    res.querySelector('.verdict').textContent = any?'腹腔内損傷を除外できない:CT等の追加評価を検討':'介入を要する腹腔内損傷の可能性は非常に低い';
+  };
+  const card = checklistCard(items, update);
+  main.appendChild(card);
+  main.appendChild(res);
+  update();
+  main.appendChild(sourceBox(['Holmes JF, et al. A prediction rule to identify children at very low risk for intra-abdominal injuries undergoing acute intervention. Ann Emerg Med. 2013;62(2):107-116.e2.']));
+}
+
+// ---------- New Orleans Criteria ----------
+function buildNOC(main){
+  main.appendChild(head('ニューオリンズ基準 (NOC)', 'GCS15の軽症頭部外傷におけるCT適応判断', 'heli'));
+  main.appendChild((()=>{const p=document.createElement('div');p.className='small-note';p.style.marginBottom='4px';p.textContent='適用対象: 意識消失を伴うGCS15の軽症頭部外傷。以下いずれか1項目でも該当すればCT撮影を推奨。';return p;})());
+  const items = [
+    {label:'頭痛', value:1},
+    {label:'嘔吐', value:1},
+    {label:'年齢60歳超', value:1},
+    {label:'薬物または アルコールによる中毒', value:1},
+    {label:'持続する前向性健忘(短期記憶障害)', hint:'受傷後の新しい出来事を覚えられない状態(「さっき聞いたことを繰り返し質問する」など)が持続している。', value:1},
+    {label:'鎖骨より上の視認可能な外傷', hint:'頭部・顔面・頚部の打撲痕、裂創、腫脹など目に見える外傷所見。', value:1},
+    {label:'痙攣', value:1},
+  ];
+  const res = resultBox('—','判定','','good');
+  const update = ()=>{
+    const any = card.getChecked().some(Boolean);
+    res.className='result '+levelClass(any?'bad':'good');
+    res.querySelector('.score').textContent = any?'該当あり':'該当なし';
+    res.querySelector('.verdict').textContent = any?'CT撮影を推奨':'CT不要の可能性(臨床所見を優先)';
+  };
+  const card = checklistCard(items, update);
+  main.appendChild(card);
+  main.appendChild(res);
+  update();
+  main.appendChild(sourceBox(['Haydel MJ, et al. Indications for computed tomography in patients with minor head injury. N Engl J Med. 2000;343(2):100-105.','CCHRと適用条件・項目が異なる。CCHRの方が特異度が高いとされるが、両者の対象患者(GCS基準等)の違いに注意。']));
+}
+
+// ---------- Ottawa SAH Rule ----------
+function buildOttawaSAH(main){
+  main.appendChild(head('Ottawa SAHルール', '急性重症頭痛におけるくも膜下出血の除外基準', 'heli'));
+  main.appendChild((()=>{const p=document.createElement('div');p.className='small-note';p.style.marginBottom='4px';p.textContent='適用対象: 15歳以上、1時間以内にピークに達した非外傷性の新規重症頭痛、GCS15、神経脱落所見なし。以下いずれか1項目でも該当すればSAH精査(CT/腰椎穿刺)を推奨。';return p;})());
+  const items = [
+    {label:'年齢40歳以上', value:1},
+    {label:'頚部痛または項部硬直', value:1},
+    {label:'目撃された意識消失', value:1},
+    {label:'労作中の発症', hint:'運動中・排便中・性交中など、力んでいるときに発症した頭痛。', value:1},
+    {label:'雷鳴頭痛(発症から一瞬でピークに達する頭痛)', hint:'「今までで一番の頭痛」がバットで殴られたように一瞬(60秒以内が目安)で最悪の強さに達するもの。', value:1},
+    {label:'診察上の頚部前屈制限', hint:'仰向けで顎を胸につけようとしても痛みで曲げられない(項部硬直の他覚所見)。', value:1},
+  ];
+  const res = resultBox('—','判定','','good');
+  const update = ()=>{
+    const any = card.getChecked().some(Boolean);
+    res.className='result '+levelClass(any?'bad':'good');
+    res.querySelector('.score').textContent = any?'該当あり':'該当なし';
+    res.querySelector('.verdict').textContent = any?'SAHの精査(CT等)を推奨':'SAHを除外できる可能性が高い';
+  };
+  const card = checklistCard(items, update);
+  main.appendChild(card);
+  main.appendChild(res);
+  update();
+  main.appendChild(sourceBox(['Perry JJ, et al. Clinical decision rules to rule out subarachnoid hemorrhage for acute headache. JAMA. 2013;310(12):1248-1255.']));
+}
+
+// ---------- Canadian C-Spine Rule ----------
+function buildCCR(main){
+  main.appendChild(head('Canadian C-Spineルール (CCR)', '意識清明・バイタル安定な外傷患者における頚椎画像検査の要否(3段階)', 'heli'));
+  main.appendChild((()=>{const p=document.createElement('div');p.className='small-note';p.style.marginBottom='4px';p.textContent='適用対象: GCS15、バイタル安定、頚椎損傷が懸念される外傷患者(NEXUSより詳細な3段階アルゴリズム)。';return p;})());
+
+  const step1Items = [
+    {label:'年齢65歳以上', value:1},
+    {label:'危険な受傷機転(3フィート/5段以上の転落、頭部への軸圧、時速100km超の事故、横転、車外放出、原付/自転車事故)', hint:'頭部への軸圧=飛び込みで頭から着水するなど、頭頂部方向に強い力が加わる機転。', value:1},
+    {label:'四肢のしびれ(paresthesia)', hint:'手足のピリピリ・ジンジンする異常感覚。脊髄・神経根損傷を疑うサイン。', value:1},
+  ];
+  const step2Items = [
+    {label:'単純な追突事故(対向車線への押し出し・バス/大型車との衝突・横転・高速車両との衝突は除く)', hint:'これらの除外条件に1つでも該当する追突事故は「単純」とみなさず、この項目は満たさない。', value:1},
+    {label:'診察時に座位である', hint:'来院時に自力で座っていられる状態(寝たきり・担架搬送ではない)。', value:1},
+    {label:'受傷後いずれかの時点で歩行可能であった', value:1},
+    {label:'頚部痛の発症が遅れて出現した(受傷直後ではない)', value:1},
+    {label:'頚椎正中の圧痛がない', value:1},
+  ];
+
+  const h1=document.createElement('div'); h1.className='flabel'; h1.style.margin='4px 0'; h1.textContent='第1段階:高リスク項目(いずれか該当で画像検査が必要)';
+  main.appendChild(h1);
+  const card1 = checklistCard(step1Items, ()=>update());
+  main.appendChild(card1);
+
+  const step2wrap = document.createElement('div');
+  const h2=document.createElement('div'); h2.className='flabel'; h2.style.margin='14px 0 4px'; h2.textContent='第2段階:低リスク項目(第1段階が全て陰性の場合に評価。いずれか1つでも該当すれば頚部可動域評価へ)';
+  step2wrap.appendChild(h2);
+  const card2 = checklistCard(step2Items, ()=>update());
+  step2wrap.appendChild(card2);
+  main.appendChild(step2wrap);
+
+  const step3wrap = document.createElement('div');
+  const h3=document.createElement('div'); h3.className='flabel'; h3.style.margin='14px 0 4px'; h3.textContent='第3段階:頚部を左右45度、自動的に回旋できるか';
+  step3wrap.appendChild(h3);
+  const rotWrap = document.createElement('div'); rotWrap.className='card';
+  rotWrap.innerHTML = `<div class="field"><select id="rot">
+    <option value="unknown">未評価</option>
+    <option value="yes">左右とも45度回旋できる</option>
+    <option value="no">回旋できない、または評価不能</option>
+  </select></div>`;
+  step3wrap.appendChild(rotWrap);
+  main.appendChild(step3wrap);
+  rotWrap.querySelector('#rot').addEventListener('change', ()=>update());
+
+  const res = resultBox('—','判定','','good');
+  main.appendChild(res);
+
+  function update(){
+    const highAny = card1.getChecked().some(Boolean);
+    const lowAny = card2.getChecked().some(Boolean);
+    const rot = rotWrap.querySelector('#rot').value;
+    step2wrap.style.opacity = highAny ? '0.4' : '1';
+    step2wrap.style.pointerEvents = highAny ? 'none' : 'auto';
+    step3wrap.style.opacity = (highAny || !lowAny) ? '0.4' : '1';
+    step3wrap.style.pointerEvents = (highAny || !lowAny) ? 'none' : 'auto';
+
+    let score, verdict, level;
+    if(highAny){
+      score='画像検査必要'; level='bad'; verdict='第1段階の高リスク項目に該当:頚椎画像検査を推奨';
+    } else if(!lowAny){
+      score='画像検査必要'; level='bad'; verdict='第2段階の低リスク項目に1つも該当せず:安全な可動域評価ができないため画像検査を推奨';
+    } else if(rot==='unknown'){
+      score='第3段階を評価'; level='warn'; verdict='頚部回旋を評価してください';
+    } else if(rot==='no'){
+      score='画像検査必要'; level='bad'; verdict='45度回旋不能:頚椎画像検査を推奨';
+    } else {
+      score='画像検査不要'; level='good'; verdict='臨床的に頚椎損傷は否定的(画像検査不要の可能性)';
+    }
+    res.className='result '+levelClass(level);
+    res.querySelector('.score').textContent = score;
+    res.querySelector('.verdict').textContent = verdict;
+  }
+  update();
+  main.appendChild(sourceBox(['Stiell IG, et al. The Canadian C-Spine Rule for radiography in alert and stable trauma patients. JAMA. 2001;286(15):1841-1848.']));
+}
+
+// ---------- generic: clickable grade lookup ----------
+function buildGradeLookup(main, title, sub, app, headers, rows, sourceLines, resultLabel){
+  main.appendChild(head(title, sub, app));
+  const card = document.createElement('div'); card.className='card';
+  const tbl = document.createElement('table'); tbl.className='lookup';
+  tbl.innerHTML = `<thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map((r,i)=>`<tr data-i="${i}">${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  card.appendChild(tbl);
+  main.appendChild(card);
+  const res = resultBox('—', resultLabel, '行をクリックして選択', 'warn');
+  main.appendChild(res);
+  tbl.querySelectorAll('tbody tr').forEach(tr=>{
+    tr.addEventListener('click', ()=>{
+      tbl.querySelectorAll('tr').forEach(x=>x.classList.remove('picked'));
+      tr.classList.add('picked');
+      const i = tr.dataset.i;
+      res.className = 'result level-warn';
+      res.querySelector('.score').textContent = rows[i][0];
+      res.querySelector('.verdict').textContent = rows[i][rows[i].length-1];
+    });
+  });
+  main.appendChild(sourceBox(sourceLines));
+}
+
+// ---------- generic: static reference table (no selection) ----------
+function buildStaticTable(main, title, sub, app, headers, rows, sourceLines, note){
+  main.appendChild(head(title, sub, app));
+  const card = document.createElement('div'); card.className='card';
+  const tbl = document.createElement('table'); tbl.className='lookup';
+  tbl.innerHTML = `<thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  card.appendChild(tbl);
+  main.appendChild(card);
+  if(note){ const n=document.createElement('div'); n.className='small-note'; n.textContent=note; main.appendChild(n); }
+  main.appendChild(sourceBox(sourceLines));
+}
+
+// ---------- Silverman-Andersen ----------
+function buildSilverman(main){
+  main.appendChild(head('Silverman-Andersen呼吸窮迫スコア', '新生児の呼吸窮迫の重症度評価', 'both'));
+  const fields = [
+    {label:'胸郭と腹部の運動', hint:'正常は吸気時に胸と腹が同時に膨らむ。シーソー呼吸=吸気時に胸がへこみ腹が膨らむなど、逆方向に動く重症所見。', options:[{label:'同調(シーソーなし)',value:0},{label:'吸気時に軽度の遅れ',value:1},{label:'シーソー呼吸(非対称)',value:2}]},
+    {label:'肋間陥没', hint:'吸気のたびに肋骨の間が凹む所見。', options:[{label:'なし',value:0},{label:'軽度',value:1},{label:'著明',value:2}]},
+    {label:'剣状突起下陥没', hint:'剣状突起=胸骨の一番下(みぞおち)にある軟骨部分。その下が吸気時に凹む所見。', options:[{label:'なし',value:0},{label:'軽度',value:1},{label:'著明',value:2}]},
+    {label:'鼻翼呼吸', hint:'呼吸のたびに小鼻(鼻翼)が広がる所見。呼吸努力の増加を示す。', options:[{label:'なし',value:0},{label:'軽度',value:1},{label:'著明',value:2}]},
+    {label:'呼気性うめき声(呻吟)', hint:'呼気時に「うーん」という低いうなり声が出る所見。肺胞の虚脱を防ごうとする代償反応。', options:[{label:'なし',value:0},{label:'聴診器で聴取',value:1},{label:'聴診器なしで聴取',value:2}]},
+  ];
+  const res = resultBox('—','合計点 (0〜10点)','','good');
+  const update = ()=>{
+    const total = card.getValues().reduce((a,b)=>a+b,0);
+    let verdict, level;
+    if(total===0){verdict='呼吸窮迫なし';level='good';}
+    else if(total<=4){verdict='軽度〜中等度の呼吸窮迫';level='warn';}
+    else {verdict='重度の呼吸窮迫(呼吸管理の介入を検討)';level='bad';}
+    res.className='result '+levelClass(level);
+    res.querySelector('.score').textContent = total;
+    res.querySelector('.verdict').textContent = verdict;
+  };
+  const card = selectSumCard(fields, update);
+  main.appendChild(card);
+  main.appendChild(res);
+  update();
+  main.appendChild(sourceBox(['Silverman WA, Andersen DH. A controlled clinical trial of effects of water mist on obstructive respiratory signs. Pediatrics. 1956;17(1):1-10.','点数が高いほど呼吸窮迫が重度(JCSやAPGARと異なり0点が正常)。']));
+}
+
+// ---------- Neonatal vitals ----------
+function buildNeoVitals(main){
+  buildStaticTable(main, '新生児バイタルサイン正常範囲', '生後28日以内の新生児を対象とした目安値', 'both',
+    ['項目','正常範囲'],
+    [
+      ['心拍数(覚醒時)','100〜205回/分'],
+      ['心拍数(睡眠時)','90〜160回/分'],
+      ['呼吸数','30〜60回/分'],
+      ['収縮期血圧','60〜90mmHg'],
+      ['SpO₂(room air)','≥95%(出生直後は上昇途中のため個別に評価)'],
+      ['体温(深部温)','36.5〜37.5℃'],
+    ],
+    ['American Heart Association. Pediatric Advanced Life Support Provider Manual.','日本蘇生協議会 JRC蘇生ガイドライン(新生児蘇生法 NCPR).'],
+    '個体差が大きく、在胎週数・日齢・体温management下かで変動する。持続的な逸脱は要精査。'
+  );
+}
+
+// ---------- Kaup index ----------
+function buildKaup(main){
+  main.appendChild(head('カウプ指数', '乳幼児(生後3か月〜5歳頃)の発育・栄養状態指数', 'peds'));
+  const card = document.createElement('div'); card.className='card';
+  card.innerHTML = `<div class="two-col">
+    <div class="field"><label class="flabel">体重 (kg)</label><input type="number" id="wt" value="10" min="0" step="0.01"></div>
+    <div class="field"><label class="flabel">身長 (cm)</label><input type="number" id="ht" value="75" min="0" step="0.1"></div>
+  </div>`;
+  main.appendChild(card);
+  const res = resultBox('—','カウプ指数 = 体重(g) ÷ 身長(cm)² × 10','','warn');
+  main.appendChild(res);
+  function update(){
+    const wtG = (parseFloat(card.querySelector('#wt').value)||0)*1000;
+    const ht = parseFloat(card.querySelector('#ht').value)||1;
+    const idx = wtG/(ht*ht)*10;
+    let verdict, level;
+    if(idx<13){verdict='やせすぎ';level='bad';}
+    else if(idx<15){verdict='やせ気味';level='warn';}
+    else if(idx<=19){verdict='普通';level='good';}
+    else if(idx<=22){verdict='太り気味';level='warn';}
+    else {verdict='太りすぎ';level='bad';}
+    res.querySelector('.score').textContent = idx.toFixed(1);
+    res.querySelector('.verdict').textContent = verdict;
+    res.className = 'result '+levelClass(level);
+  }
+  card.querySelectorAll('input').forEach(i=>i.addEventListener('input', update));
+  update();
+  main.appendChild(sourceBox(['乳幼児身体発育調査(厚生労働省)に基づく慣用的カットオフ。年齢により目安幅が変動するため成長曲線と併用が望ましい。']));
+}
+
+// ---------- Rohrer index ----------
+function buildRohrer(main){
+  main.appendChild(head('ローレル指数', '学童期(主に6〜17歳頃)の肥満度指数', 'peds'));
+  const card = document.createElement('div'); card.className='card';
+  card.innerHTML = `<div class="two-col">
+    <div class="field"><label class="flabel">体重 (kg)</label><input type="number" id="wt" value="30" min="0" step="0.1"></div>
+    <div class="field"><label class="flabel">身長 (cm)</label><input type="number" id="ht" value="130" min="0" step="0.1"></div>
+  </div>`;
+  main.appendChild(card);
+  const res = resultBox('—','ローレル指数 = 体重(kg) ÷ 身長(cm)³ × 10⁷','','warn');
+  main.appendChild(res);
+  function update(){
+    const wt = parseFloat(card.querySelector('#wt').value)||0;
+    const ht = parseFloat(card.querySelector('#ht').value)||1;
+    const idx = wt/(ht*ht*ht)*1e7;
+    let verdict, level;
+    if(idx<100){verdict='やせすぎ';level='bad';}
+    else if(idx<115){verdict='やせ';level='warn';}
+    else if(idx<=145){verdict='普通';level='good';}
+    else if(idx<=160){verdict='太り気味';level='warn';}
+    else {verdict='太りすぎ';level='bad';}
+    res.querySelector('.score').textContent = idx.toFixed(0);
+    res.querySelector('.verdict').textContent = verdict;
+    res.className = 'result '+levelClass(level);
+  }
+  card.querySelectorAll('input').forEach(i=>i.addEventListener('input', update));
+  update();
+  main.appendChild(sourceBox(['学校保健統計調査で用いられる慣用的カットオフ。身長により基準幅が変動するため目安として利用。']));
+}
+
+// ---------- Pediatric vitals ----------
+function buildPedsVitals(main){
+  buildStaticTable(main, '小児のバイタルサイン正常範囲', '年齢帯別の目安値(PALSベース)', 'peds',
+    ['年齢帯','心拍数(覚醒時)','呼吸数','収縮期血圧'],
+    [
+      ['乳児(1か月〜1歳)','100〜190/分','30〜53/分','70〜104mmHg'],
+      ['幼児(1〜2歳)','98〜140/分','22〜37/分','86〜106mmHg'],
+      ['就学前(3〜5歳)','80〜120/分','20〜28/分','89〜112mmHg'],
+      ['学童(6〜11歳)','75〜118/分','18〜25/分','97〜115mmHg'],
+      ['思春期(12〜15歳)','60〜100/分','12〜20/分','110〜131mmHg'],
+    ],
+    ['American Heart Association. Pediatric Advanced Life Support (PALS) Provider Manual.'],
+    '睡眠時心拍数は覚醒時よりおおむね低い(乳児で下限90/分程度)。施設・文献により幅に差があるため目安値として扱う。'
+  );
+}
+
+// ---------- NEXUS c-spine ----------
+function buildNexus(main){
+  main.appendChild(head('NEXUS頚椎基準', '鈍的頚部外傷における頚椎画像検査の要否判断', 'heli'));
+  main.appendChild((()=>{const p=document.createElement('div');p.className='small-note';p.style.marginBottom='4px';p.textContent='以下5項目が「すべて陰性」であれば臨床的に頚椎損傷は除外可能(画像検査不要)。1つでも該当すれば画像検査を推奨。';return p;})());
+  const items = [
+    {label:'後正中線上の頚椎に圧痛がある', hint:'頚椎の棘突起(首の後ろ正中に触れる骨の突起)を1つずつ押して圧痛を確認する。', value:1},
+    {label:'中等度以上の中毒(アルコール等)所見がある', hint:'呂律が回らない、歩行がふらつくなど、診察に支障が出るレベルの酩酊・薬物中毒所見。', value:1},
+    {label:'意識レベルの異常がある', hint:'GCS15未満、または見当識障害・応答の遅さなど「普段と違う」状態。', value:1},
+    {label:'局所神経脱落所見がある', hint:'手足の脱力・しびれ・感覚低下など、脊髄・神経根損傷を疑う所見。', value:1},
+    {label:'疼痛を伴う他部位の外傷(distracting injury)がある', hint:'骨折など強い痛みを伴う他部位の外傷があると、頚部の痛みに気づきにくくなる(注意をそらす外傷)。', value:1},
+  ];
+  const res = resultBox('—','判定','','good');
+  const update = ()=>{
+    const any = card.getChecked().some(Boolean);
+    res.className = 'result '+levelClass(any?'bad':'good');
+    res.querySelector('.score').textContent = any?'該当あり':'該当なし';
+    res.querySelector('.verdict').textContent = any?'頚椎画像検査を推奨':'臨床的に頚椎損傷を除外可能';
+  };
+  const card = checklistCard(items, update);
+  main.appendChild(card);
+  main.appendChild(res);
+  update();
+  main.appendChild(sourceBox(['Hoffman JR, et al. NEXUS: Validity of a set of clinical criteria to rule out cervical spine injuries. N Engl J Med. 2000;343(2):94-99.']));
+}
+
+// ---------- Ottawa Ankle Rule ----------
+function buildOttawaAnkle(main){
+  main.appendChild(head('Ottawa足関節/中足部ルール', '足関節・中足部外傷におけるX線適応判断', 'heli'));
+  const ankle = [
+    {label:'外果先端から近位6cmまでの後縁または尖端の骨圧痛', hint:'外果=足関節外側のくるぶし。その骨の後ろ縁または先端を押して痛みがあるか確認する。', value:1},
+    {label:'内果先端から近位6cmまでの後縁または尖端の骨圧痛', hint:'内果=足関節内側のくるぶし。', value:1},
+    {label:'受傷直後および受診時のいずれも4歩以上歩行不能', hint:'「受傷直後」と「今この場」の両方で、痛みのため4歩(片足ずつ2歩ずつ)歩けなかった場合に該当。', value:1},
+  ];
+  const foot = [
+    {label:'第5中足骨基部の骨圧痛', hint:'足の外側、小指の骨の付け根(足の甲の外縁)にある出っ張った骨。', value:1},
+    {label:'舟状骨の骨圧痛', hint:'足の内側、土踏まずのやや前方にある骨。', value:1},
+    {label:'受傷直後および受診時のいずれも4歩以上歩行不能', value:1},
+  ];
+  main.appendChild((()=>{const h=document.createElement('div');h.className='flabel';h.style.margin='4px 0';h.textContent='足関節X線シリーズ適応';return h;})());
+  const res = resultBox('—','判定','','good');
+  const updateAll = ()=>{
+    const a = ankleCard.getChecked().some(Boolean);
+    const f = footCard.getChecked().some(Boolean);
+    let verdict, level, score;
+    if(a && f){score='両方該当'; verdict='足関節・中足部ともX線推奨'; level='bad';}
+    else if(a){score='足関節のみ'; verdict='足関節X線を推奨'; level='warn';}
+    else if(f){score='中足部のみ'; verdict='中足部X線を推奨'; level='warn';}
+    else {score='該当なし'; verdict='X線不要の可能性(臨床所見を優先)'; level='good';}
+    res.className='result '+levelClass(level);
+    res.querySelector('.score').textContent = score;
+    res.querySelector('.verdict').textContent = verdict;
+  };
+  const ankleCard = checklistCard(ankle, updateAll);
+  main.appendChild(ankleCard);
+  main.appendChild((()=>{const h=document.createElement('div');h.className='flabel';h.style.margin='14px 0 4px';h.textContent='中足部X線シリーズ適応';return h;})());
+  const footCard = checklistCard(foot, updateAll);
+  main.appendChild(footCard);
+  main.appendChild(res);
+  updateAll();
+  main.appendChild(sourceBox(['Stiell IG, et al. Implementation of the Ottawa Ankle Rules. JAMA. 1994;271(11):827-832.']));
+}
+
+// ---------- Ottawa Knee Rule ----------
+function buildOttawaKnee(main){
+  main.appendChild(head('Ottawa膝ルール', '膝関節外傷におけるX線適応判断', 'heli'));
+  const items = [
+    {label:'年齢55歳以上', value:1},
+    {label:'腓骨頭の圧痛', hint:'膝の外側やや下方、腓骨の上端にある骨の出っ張り。', value:1},
+    {label:'膝蓋骨単独の圧痛', hint:'膝のお皿(膝蓋骨)自体を押したときの圧痛で、他の部位には圧痛がない場合。', value:1},
+    {label:'90度以上の屈曲不能', hint:'痛みのため膝を90度以上曲げられない。', value:1},
+    {label:'受傷直後および受診時のいずれも4歩以上歩行不能', value:1},
+  ];
+  const res = resultBox('—','判定','','good');
+  const update = ()=>{
+    const any = card.getChecked().some(Boolean);
+    res.className='result '+levelClass(any?'warn':'good');
+    res.querySelector('.score').textContent = any?'該当あり':'該当なし';
+    res.querySelector('.verdict').textContent = any?'膝関節X線を推奨':'X線不要の可能性(臨床所見を優先)';
+  };
+  const card = checklistCard(items, update);
+  main.appendChild(card);
+  main.appendChild(res);
+  update();
+  main.appendChild(sourceBox(['Stiell IG, et al. Decision rules for the use of radiography in acute knee injuries. JAMA. 1996;275(8):611-615.']));
+}
+
+// ---------- Fisher / Hunt-Hess / WFNS ----------
+function buildFisher(main){
+  buildGradeLookup(main, 'Fisher分類', 'くも膜下出血のCT所見に基づく血管攣縮リスク分類', 'heli',
+    ['Grade','CT所見'],
+    [
+      ['Grade 1','CT上出血なし'],
+      ['Grade 2','びまん性またはvertical layer 1mm未満の薄いSAH'],
+      ['Grade 3','1mm以上の厚いSAHの塊、またはvertical layer(血管攣縮リスク最高)'],
+      ['Grade 4','脳内血腫または脳室内出血を伴う(SAHの有無を問わない)'],
+    ],
+    ['Fisher CM, et al. Relation of cerebral vasospasm to subarachnoid hemorrhage visualized by CT. Neurosurgery. 1980;6(1):1-9.'],
+    '選択したGrade'
+  );
+}
+function buildHuntHess(main){
+  buildGradeLookup(main, 'Hunt and Hess分類', 'くも膜下出血の臨床的重症度分類', 'heli',
+    ['Grade','臨床所見'],
+    [
+      ['Grade 1','無症状、軽度の頭痛、軽度の項部硬直'],
+      ['Grade 2','中等度〜重度の頭痛、項部硬直、脳神経麻痺以外の神経学的異常なし'],
+      ['Grade 3','傾眠、錯乱、軽度の局所神経脱落症状'],
+      ['Grade 4','昏迷、中等度〜重度の片麻痺'],
+      ['Grade 5','深昏睡、除脳硬直、瀕死状態'],
+    ],
+    ['Hunt WE, Hess RM. Surgical risk as related to time of intervention in the repair of intracranial aneurysms. J Neurosurg. 1968;28(1):14-20.'],
+    '選択したGrade'
+  );
+}
+function buildWFNS(main){
+  buildGradeLookup(main, 'WFNS分類', 'GCSと運動麻痺の有無によるくも膜下出血重症度分類', 'heli',
+    ['Grade','GCS','運動麻痺'],
+    [
+      ['Grade 1','15','なし'],
+      ['Grade 2','13〜14','なし'],
+      ['Grade 3','13〜14','あり'],
+      ['Grade 4','7〜12','有無を問わない'],
+      ['Grade 5','3〜6','有無を問わない'],
+    ],
+    ['World Federation of Neurosurgical Societies. J Neurosurg. 1988;68(6):985-986.'],
+    '選択したGrade'
+  );
+}
+
+// ---------- Wells PE ----------
+function buildWellsPE(main){
+  main.appendChild(head('Wellsスコア for PE', '肺血栓塞栓症の臨床的可能性評価', 'heli'));
+  const items = [
+    {label:'DVTの臨床徴候(下肢の腫脹・圧痛など)', value:3},
+    {label:'PEが他の診断より可能性が高い', hint:'診察・検査を通じて、医師の臨床的判断としてPE以外の診断より可能性が高いと考える場合。主観的な項目である点に注意。', value:3},
+    {label:'心拍数>100/分', value:1.5},
+    {label:'4日以上の臥床、または過去4週間以内の手術', value:1.5},
+    {label:'DVT/PEの既往', value:1.5},
+    {label:'喀血', value:1},
+    {label:'悪性腫瘍(治療中・6か月以内・緩和的治療中)', value:1},
+  ];
+  const res = resultBox('—','合計点','','warn');
+  const update = ()=>{
+    const total = card.getChecked().reduce((s,c,i)=>s+(c?items[i].value:0),0);
+    let verdict, level;
+    if(total>6){verdict='高確率';level='bad';}
+    else if(total>=2){verdict='中等度の確率';level='warn';}
+    else {verdict='低確率';level='good';}
+    res.className='result '+levelClass(level);
+    res.querySelector('.score').textContent = total;
+    res.querySelector('.verdict').textContent = verdict + '(3分類。二分法では>4でPE likely)';
+  };
+  const card = checklistCard(items, update);
+  main.appendChild(card);
+  main.appendChild(res);
+  update();
+  main.appendChild(sourceBox(['Wells PS, et al. Derivation of a simple clinical model to categorize patients probability of pulmonary embolism. Thromb Haemost. 2000;83(3):416-420.']));
+}
+
+// ---------- Simplified Revised Geneva score ----------
+function buildGeneva(main){
+  main.appendChild(head('簡易版改訂Genevaスコア', '肺血栓塞栓症の臨床的可能性評価(客観所見ベース)', 'heli'));
+  const items = [
+    {label:'年齢65歳以上', value:1},
+    {label:'DVT/PEの既往', value:1},
+    {label:'1か月以内の手術または骨折', value:1},
+    {label:'活動性の悪性腫瘍', value:1},
+    {label:'片側性の下肢痛', value:1},
+    {label:'喀血', value:1},
+    {label:'下肢深部静脈の触診時痛+片側性浮腫', hint:'Wellsスコアと異なり、医師の主観的判断(「PEらしさ」)を含まない客観的所見のみで構成されているのがこのスコアの特徴。', value:1},
+  ];
+  const hrField = {label:'心拍数', options:[{label:'<75/分',value:0},{label:'75〜94/分',value:1},{label:'≥95/分',value:2}]};
+  const card = checklistCard(items, ()=>update());
+  main.appendChild(card);
+  const hrCard = selectSumCard([hrField], ()=>update());
+  main.appendChild(hrCard);
+  const res = resultBox('—','合計点 (0〜9点)','','warn');
+  main.appendChild(res);
+  function update(){
+    const total = card.getChecked().reduce((s,c,i)=>s+(c?items[i].value:0),0) + hrCard.getValues()[0];
+    let verdict, level;
+    if(total<=3){verdict='低リスク';level='good';}
+    else if(total<=5){verdict='中リスク';level='warn';}
+    else {verdict='高リスク';level='bad';}
+    res.className='result '+levelClass(level);
+    res.querySelector('.score').textContent = total;
+    res.querySelector('.verdict').textContent = verdict;
+  }
+  update();
+  main.appendChild(sourceBox(['Klok FA, et al. Simplification of the revised Geneva score for assessing clinical probability of pulmonary embolism. Arch Intern Med. 2008;168(19):2131-2136.']));
+}
+
+// ---------- PERC rule ----------
+function buildPERC(main){
+  main.appendChild(head('PERCルール', '低リスク患者における肺血栓塞栓症の除外基準', 'heli'));
+  main.appendChild((()=>{const p=document.createElement('div');p.className='small-note';p.style.marginBottom='4px';p.textContent='臨床的にPE事前確率が低いと判断した患者が対象。以下8項目が「すべて陰性」ならPE除外可(D-dimer等の追加検査は不要とされる)。';return p;})());
+  const items = [
+    {label:'年齢≥50歳', value:1},
+    {label:'心拍数≥100/分', value:1},
+    {label:'SpO₂<95%(room air)', hint:'room air=酸素投与なしの状態で測定したSpO2。', value:1},
+    {label:'片側性下肢腫脹', value:1},
+    {label:'喀血', value:1},
+    {label:'直近4週間以内の手術または外傷', value:1},
+    {label:'DVT/PEの既往', value:1},
+    {label:'ホルモン使用(経口避妊薬・ホルモン補充療法・エストロゲン製剤)', value:1},
+  ];
+  const res = resultBox('—','判定','','good');
+  const update = ()=>{
+    const any = card.getChecked().some(Boolean);
+    res.className='result '+levelClass(any?'warn':'good');
+    res.querySelector('.score').textContent = any?'PERC陽性':'PERC陰性';
+    res.querySelector('.verdict').textContent = any?'PEを除外できない:追加評価(D-dimer等)を検討':'低事前確率下でPEを除外可能';
+  };
+  const card = checklistCard(items, update);
+  main.appendChild(card);
+  main.appendChild(res);
+  update();
+  main.appendChild(sourceBox(['Kline JA, et al. Clinical criteria to prevent unnecessary diagnostic testing in emergency department patients with suspected pulmonary embolism. J Thromb Haemost. 2004;2(8):1247-1255.']));
+}
+
+// ---------- HEART score ----------
+function buildHEART(main){
+  main.appendChild(head('HEARTスコア', '胸痛患者の主要心イベントリスク評価', 'heli'));
+  const fields = [
+    {label:'病歴 (History)', hint:'放散痛・冷汗・労作関連など虚血らしい特徴がどれだけ揃うかで、医師の主観的印象として判断する。', options:[{label:'軽度に疑わしい',value:0},{label:'中等度に疑わしい',value:1},{label:'高度に疑わしい',value:2}]},
+    {label:'心電図 (ECG)', hint:'非特異的な再分極異常=ST低下やT波異常はあるが、心筋虚血に典型的とまでは言えない変化。', options:[{label:'正常',value:0},{label:'非特異的な再分極異常',value:1},{label:'有意なST変化',value:2}]},
+    {label:'年齢 (Age)', options:[{label:'<45歳',value:0},{label:'45〜64歳',value:1},{label:'≥65歳',value:2}]},
+    {label:'危険因子 (Risk factors)', hint:'高血圧・脂質異常症・糖尿病・喫煙(現喫煙または5年以内の禁煙)・肥満(BMI≥30)・冠動脈疾患の家族歴、を1個ずつ数える。', options:[{label:'なし',value:0},{label:'1〜2個',value:1},{label:'3個以上、またはアテローム性血管疾患の既往',value:2}]},
+    {label:'トロポニン (Troponin)', hint:'施設の基準値上限(ULN)を基準に、その何倍かで判定する。', options:[{label:'基準値上限未満',value:0},{label:'基準値上限の1〜3倍',value:1},{label:'基準値上限の3倍以上',value:2}]},
+  ];
+  const res = resultBox('—','合計点 (0〜10点)','','warn');
+  const update = ()=>{
+    const total = card.getValues().reduce((a,b)=>a+b,0);
+    let verdict, level;
+    if(total<=3){verdict='低リスク';level='good';}
+    else if(total<=6){verdict='中リスク';level='warn';}
+    else {verdict='高リスク';level='bad';}
+    res.className='result '+levelClass(level);
+    res.querySelector('.score').textContent = total;
+    res.querySelector('.verdict').textContent = verdict;
+  };
+  const card = selectSumCard(fields, update);
+  main.appendChild(card);
+  main.appendChild(res);
+  update();
+  main.appendChild(sourceBox(['Six AJ, et al. Chest pain in the emergency room: value of the HEART score. Neth Heart J. 2008;16(6):191-196.']));
+}
+
+// ---------- TIMI risk score ----------
+function buildTIMI(main){
+  main.appendChild(head('TIMIリスクスコア', '不安定狭心症/NSTEMIの短期リスク評価', 'heli'));
+  const items = [
+    {label:'年齢65歳以上', value:1},
+    {label:'冠危険因子(高血圧・糖尿病・脂質異常症・喫煙・家族歴)3つ以上', value:1},
+    {label:'既知の冠動脈狭窄≥50%', hint:'過去の心臓カテーテル検査等で50%以上の狭窄が確認されている場合。', value:1},
+    {label:'直近7日以内のアスピリン使用', value:1},
+    {label:'24時間以内に2回以上の重度狭心症', value:1},
+    {label:'心電図のST変化≥0.5mm', value:1},
+    {label:'心筋逸脱酵素(トロポニン等)の上昇', value:1},
+  ];
+  const res = resultBox('—','合計点 (0〜7点)','','warn');
+  const update = ()=>{
+    const total = card.getChecked().filter(Boolean).length;
+    let verdict, level;
+    if(total<=2){verdict='低リスク';level='good';}
+    else if(total<=4){verdict='中リスク';level='warn';}
+    else {verdict='高リスク';level='bad';}
+    res.className='result '+levelClass(level);
+    res.querySelector('.score').textContent = total;
+    res.querySelector('.verdict').textContent = verdict;
+  };
+  const card = checklistCard(items, update);
+  main.appendChild(card);
+  main.appendChild(res);
+  update();
+  main.appendChild(sourceBox(['Antman EM, et al. The TIMI risk score for unstable angina/non-ST elevation MI. JAMA. 2000;284(7):835-842.']));
+}
+
+// ---------- SIRS ----------
+function buildSIRS(main){
+  main.appendChild(head('SIRSスコア', '全身性炎症反応症候群の診断基準', 'heli'));
+  const items = [
+    {label:'体温 >38℃ または <36℃', value:1},
+    {label:'心拍数 >90/分', value:1},
+    {label:'呼吸数 >20/分 または PaCO₂ <32mmHg', hint:'PaCO2は動脈血液ガス検査の値。過換気により低下する。', value:1},
+    {label:'白血球数 >12,000/µL または <4,000/µL、あるいは幼若球 >10%', hint:'幼若球(桿状核球など未成熟な白血球)の増加=感染に対する骨髄の代償反応(左方移動)。', value:1},
+  ];
+  const res = resultBox('—','合計点 (0〜4点)','','warn');
+  const update = ()=>{
+    const total = card.getChecked().filter(Boolean).length;
+    res.className='result '+levelClass(total>=2?'bad':'good');
+    res.querySelector('.score').textContent = total;
+    res.querySelector('.verdict').textContent = total>=2 ? 'SIRS陽性(感染を伴えばSepsisを疑う)' : 'SIRS基準を満たさない';
+  };
+  const card = checklistCard(items, update);
+  main.appendChild(card);
+  main.appendChild(res);
+  update();
+  main.appendChild(sourceBox(['Bone RC, et al. Definitions for sepsis and organ failure. Chest. 1992;101(6):1644-1655.']));
+}
+
+// ---------- CURB-65 ----------
+function buildCURB65(main){
+  main.appendChild(head('CURB-65スコア', '市中肺炎の重症度分類', 'heli'));
+  const items = [
+    {label:'意識障害 (Confusion)', hint:'新規に出現した見当識障害(時間・場所・人物のいずれかが分からなくなる)。', value:1},
+    {label:'尿素窒素 >19mg/dL (BUN>7mmol/L)', hint:'血液検査のBUN(尿素窒素)値。脱水・腎機能低下の指標。', value:1},
+    {label:'呼吸数 ≥30/分', value:1},
+    {label:'血圧: 収縮期<90mmHg または拡張期≤60mmHg', value:1},
+    {label:'年齢 ≥65歳', value:1},
+  ];
+  const res = resultBox('—','合計点 (0〜5点)','','warn');
+  const update = ()=>{
+    const total = card.getChecked().filter(Boolean).length;
+    let verdict, level;
+    if(total<=1){verdict='軽症:外来治療を検討';level='good';}
+    else if(total===2){verdict='中等症:入院を検討';level='warn';}
+    else {verdict='重症:ICU入室を検討';level='bad';}
+    res.className='result '+levelClass(level);
+    res.querySelector('.score').textContent = total;
+    res.querySelector('.verdict').textContent = verdict;
+  };
+  const card = checklistCard(items, update);
+  main.appendChild(card);
+  main.appendChild(res);
+  update();
+  main.appendChild(sourceBox(['Lim WS, et al. Defining community acquired pneumonia severity on presentation to hospital. Thorax. 2003;58(5):377-382.']));
+}
+
+// ---------- AIS / ISS ----------
+function buildISS(main){
+  main.appendChild(head('AIS / ISS 重症度トレーナー(学習用)', '6部位のAIS重症度コードの考え方を学びながらISSを算出', 'heli'));
+  main.appendChild((()=>{const p=document.createElement('div');p.className='small-note';p.style.marginBottom='4px';p.innerHTML='<b>重要な注意:</b> 実際のAISコーディングは、AAAM(米国自動車医学振興協会)が発行する専門の損傷辞書(有償・数千項目)と、それを扱うための公式コーディング資格研修が必要な専門領域です。本ツールはAAAMの著作物を含まず、<b>一般的な重症度の考え方を学ぶための学習用トレーナー</b>です。実際の外傷登録・研究用のAISコーディングには必ずAAAM公式マニュアル・認定コースを使用してください。';return p;})());
+
+  const howCard = document.createElement('div'); howCard.className='card';
+  howCard.innerHTML = `
+    <div class="flabel" style="margin-bottom:8px;">AISコーディングの考え方(一般的な構造)</div>
+    <div class="small-note" style="margin:0;">
+    実際のAISコードは概念として「体幹・部位」「解剖学的構造」「損傷の種類」を特定したうえで、最後に<b>重症度(severity score, 1〜6)</b>を1桁で付与する体系になっています。<br><br>
+    <b>重症度1〜6の一般的な意味:</b><br>
+    1=軽度(Minor) ／ 2=中等度(Moderate) ／ 3=重症・生命の危険なし(Serious) ／ 4=重症・生命の危険あり(Severe) ／ 5=最重症・生存の可能性あり(Critical) ／ 6=最大・現在の医療では救命不可能(Maximum, "unsurvivable")<br><br>
+    迷ったときの考え方: 「今すぐ手術・輸血・気道確保などの介入をしなければ生命に関わるか」を軸に、危険性が高いほど数字を大きく選ぶ。同じ部位に複数の損傷がある場合は、その部位で<b>最も重いもの</b>を選択する。
+    </div>`;
+  main.appendChild(howCard);
+  main.appendChild((()=>{const h=document.createElement('div');h.className='flabel';h.style.margin='16px 0 8px';h.textContent='部位別に重症度を選択';return h;})());
+
+  const regionExamples = {
+    '頭部・頚部': {
+      hint:'脳・頭蓋骨・頚椎・頚部血管などを含む。',
+      levels:[
+        '損傷なし',
+        '軽度(例: 頭皮の擦過傷/軽い頭痛)',
+        '中等度(例: 意識消失を伴わない頭部裂創/単純頬骨骨折)',
+        '重症・生命の危険なし(例: 短時間の意識消失を伴う脳震盪/非開放性頭蓋骨骨折)',
+        '重症・生命の危険あり(例: 硬膜外・硬膜下血腫で意識障害あり/頚椎脱臼骨折で麻痺あり)',
+        '最重症・生存の可能性あり(例: びまん性脳損傷で昏睡が遷延/高位頚髄損傷)',
+        '最大・救命不可能(例: 開放性の高度脳損傷/頭部離断)',
+      ]},
+    '顔面': {
+      hint:'眼窩・鼻・上下顎・歯を含む(頭蓋内は含まない)。',
+      levels:[
+        '損傷なし',
+        '軽度(例: 顔面の軽い擦過傷/口唇の小裂創)',
+        '中等度(例: 歯牙脱臼/単純鼻骨骨折)',
+        '重症・生命の危険なし(例: 頬骨や上顎骨の複雑骨折/眼窩底骨折)',
+        '重症・生命の危険あり(例: 気道を脅かす顔面外傷/高度な出血を伴う顔面骨折)',
+        '最重症・生存の可能性あり(例: 顔面の高度な組織欠損)',
+        '最大・救命不可能',
+      ]},
+    '胸部': {
+      hint:'肋骨・胸骨・肺・心臓・大血管・横隔膜などを含む。',
+      levels:[
+        '損傷なし',
+        '軽度(例: 胸部の打撲・擦過傷)',
+        '中等度(例: 肋骨骨折1〜2本、合併症なし)',
+        '重症・生命の危険なし(例: 肋骨骨折3本以上/少量血気胸)',
+        '重症・生命の危険あり(例: 両側肺挫傷/フレイルチェスト)',
+        '最重症・生存の可能性あり(例: 大動脈の部分損傷/高度な気道損傷)',
+        '最大・救命不可能(例: 大動脈完全離断/心破裂)',
+      ]},
+    '腹部・骨盤内臓器': {
+      hint:'肝臓・脾臓・腎臓・腸管・骨盤内血管などの臓器を含む(骨盤の骨自体は「四肢・骨盤(骨)」で評価)。',
+      levels:[
+        '損傷なし',
+        '軽度(例: 腹壁の軽い打撲)',
+        '中等度(例: 腎臓・脾臓の軽度被膜下損傷)',
+        '重症・生命の危険なし(例: 脾臓・肝臓の中等度実質裂傷)',
+        '重症・生命の危険あり(例: 肝臓・脾臓の高度損傷で出血性ショック/腸管穿孔で腹膜炎)',
+        '最重症・生存の可能性あり(例: 腹部大血管の部分損傷)',
+        '最大・救命不可能(例: 腹部大血管の完全離断)',
+      ]},
+    '四肢・骨盤(骨)': {
+      hint:'上肢・下肢・骨盤骨の骨折/脱臼/切断など。血管神経損傷は各部位に応じて評価。',
+      levels:[
+        '損傷なし',
+        '軽度(例: 四肢の軽い捻挫・打撲)',
+        '中等度(例: 非開放性の単純四肢骨折)',
+        '重症・生命の危険なし(例: 開放骨折/安定型骨盤骨折)',
+        '重症・生命の危険あり(例: 不安定型骨盤骨折/単一肢の切断)',
+        '最重症・生存の可能性あり(例: 多発肢の切断)',
+        '最大・救命不可能',
+      ]},
+    '体表': {
+      hint:'皮膚・皮下組織の裂創・挫創・熱傷など(他部位の開放創も体表面積として合算されることがある)。',
+      levels:[
+        '損傷なし',
+        '軽度(例: 表皮の擦過傷/熱傷<10%TBSA)',
+        '中等度(例: 深い裂創/熱傷10〜20%TBSA)',
+        '重症・生命の危険なし(例: 熱傷20〜30%TBSA)',
+        '重症・生命の危険あり(例: 熱傷30〜40%TBSA)',
+        '最重症・生存の可能性あり(例: 熱傷>40%TBSA)',
+        '最大・救命不可能(例: 熱傷>90%TBSA)',
+      ]},
+  };
+  const regions = Object.keys(regionExamples);
+  const fields = regions.map(r=>({
+    label:r,
+    hint: regionExamples[r].hint,
+    options: regionExamples[r].levels.map((ex,i)=>({label:`${i}: ${ex}`, value:i})),
+  }));
+  const res = resultBox('—','ISS (0〜75点)','','good');
+  const detail = document.createElement('div'); detail.className='small-note';
+  const update = ()=>{
+    const vals = card.getValues();
+    if(vals.includes(6)){
+      res.className='result level-bad';
+      res.querySelector('.score').textContent = '75';
+      res.querySelector('.verdict').textContent = 'AIS6(最大)該当部位ありのためISSは自動的に75点';
+      detail.textContent = '';
+      return;
+    }
+    const top3 = [...vals].sort((a,b)=>b-a).slice(0,3);
+    const iss = top3.reduce((s,v)=>s+v*v,0);
+    let verdict, level;
+    if(iss<9){verdict='軽症';level='good';}
+    else if(iss<=15){verdict='中等症';level='warn';}
+    else if(iss<=24){verdict='重症';level='bad';}
+    else {verdict='最重症(Major trauma、ISS>15相当以上)';level='bad';}
+    res.className='result '+levelClass(level);
+    res.querySelector('.score').textContent = iss;
+    res.querySelector('.verdict').textContent = verdict;
+    detail.textContent = '採用した上位3部位のAIS: ' + top3.join(', ');
+  };
+  const card = selectSumCard(fields, update);
+  main.appendChild(card);
+  main.appendChild(res);
+  main.appendChild(detail);
+  update();
+  main.appendChild(sourceBox([
+    'Baker SP, et al. The Injury Severity Score: a method for describing patients with multiple injuries. J Trauma. 1974;14(3):187-196.',
+    'Association for the Advancement of Automotive Medicine (AAAM). Abbreviated Injury Scale (AIS) — 部位別の詳細な損傷コード表・公式コーディング資格研修はAAAMが提供。本ツールにその著作物は含まれません。',
+    'ISSは異なる3部位のうち最も高いAIS値3つの二乗和(0〜75)。いずれかの部位でAIS=6の場合はISS=75として扱う慣例。',
+  ]));
+}
+
+// ---------- JTAS(簡易・バイタルサインベース) ----------
+const JTAS_COMPLAINTS = {
+  '胸痛': {baseline:3, flags:[
+    {label:'冷汗・顔面蒼白を伴う', level:2},
+    {label:'安静時にも持続する胸痛', level:2},
+    {label:'肩・顎・背部などへの放散痛を伴う', level:2},
+    {label:'労作時のみで安静により軽快する', level:4},
+  ]},
+  '呼吸困難': {baseline:3, flags:[
+    {label:'会話が一文で言えないほどの息切れ', level:2},
+    {label:'起座呼吸(横になれない)', level:2},
+    {label:'チアノーゼを認める', level:1},
+    {label:'軽い労作時のみで安静時は楽', level:4},
+  ]},
+  '意識障害・けいれん': {baseline:2, flags:[
+    {label:'けいれんが5分以上持続している', level:1},
+    {label:'意識レベルが急激に低下した', level:2},
+    {label:'けいれん後すでに意識清明(既知のてんかん)', level:4},
+  ]},
+  '頭痛': {baseline:4, flags:[
+    {label:'発症から数秒〜数分でピークに達した(雷鳴頭痛)', level:2},
+    {label:'麻痺・構音障害など神経脱落症状を伴う', level:2},
+    {label:'今まで経験したことのない最悪の頭痛', level:2},
+    {label:'普段と同じパターンの片頭痛', level:5},
+  ]},
+  '腹痛': {baseline:3, flags:[
+    {label:'板状硬の腹部・腹膜刺激症状がある', level:2},
+    {label:'拍動性の腫瘤を触知する', level:1},
+    {label:'持続する激しい腹痛', level:3},
+    {label:'軽度の間欠的な腹痛のみ', level:4},
+  ]},
+  '外傷(全身)': {baseline:3, flags:[
+    {label:'ショック徴候(頻脈・冷汗・蒼白)を伴う', level:1},
+    {label:'高エネルギー受傷機転(墜落・高速衝突など)', level:2},
+    {label:'活動性の出血が持続している', level:2},
+    {label:'局所の軽い打撲・擦過傷のみ', level:5},
+  ]},
+  '発熱': {baseline:4, flags:[
+    {label:'意識障害を伴う', level:2},
+    {label:'発疹・紫斑を伴う', level:2},
+    {label:'ぐったりして活気がない(小児含む)', level:2},
+    {label:'元気で経口摂取も良好', level:4},
+  ]},
+  '消化管出血': {baseline:3, flags:[
+    {label:'大量の吐血・下血、ショック徴候を伴う', level:1},
+    {label:'持続する出血がある', level:2},
+    {label:'少量の下血で全身状態は良好', level:4},
+  ]},
+  'アナフィラキシー疑い': {baseline:2, flags:[
+    {label:'気道浮腫・喘鳴・血圧低下を伴う', level:1},
+    {label:'全身の蕁麻疹のみでバイタルは安定', level:3},
+  ]},
+  'めまい': {baseline:4, flags:[
+    {label:'複視・構音障害・運動失調など中枢性を疑う所見がある', level:2},
+    {label:'突発性の回転性めまい単独(中枢兆候なし)', level:4},
+    {label:'慢性的な浮動性めまい', level:4},
+  ]},
+  '精神科的主訴': {baseline:3, flags:[
+    {label:'自傷・自殺企図が既遂または切迫している', level:1},
+    {label:'希死念慮を訴えるが行動化はない', level:3},
+    {label:'不安・不眠のみ', level:4},
+  ]},
+  '小児発熱': {baseline:3, flags:[
+    {label:'生後3か月未満の発熱', level:2},
+    {label:'ぐったりして哺乳不良', level:2},
+    {label:'元気で哺乳良好', level:4},
+  ]},
+  '妊娠関連(産科)': {baseline:3, flags:[
+    {label:'性器出血+ショック徴候を伴う', level:1},
+    {label:'妊娠後期の腹痛・性器出血', level:2},
+    {label:'軽度のつわり症状のみ', level:4},
+  ]},
+  '軽症外傷・創傷': {baseline:5, flags:[
+    {label:'神経・血管損傷の疑いがある', level:2},
+    {label:'出血がすでに制御されている単純な切創', level:5},
+  ]},
+  '熱傷': {baseline:3, flags:[
+    {label:'顔面・気道熱傷の疑い(すす付着、鼻毛焦げ、嗄声)', level:1},
+    {label:'広範囲熱傷(20%TBSA超)', level:2},
+    {label:'小範囲の熱傷でバイタル安定', level:4},
+  ]},
+  '中毒・過量服薬': {baseline:2, flags:[
+    {label:'意識障害・呼吸抑制を伴う', level:1},
+    {label:'不整脈や重篤な代謝異常が疑われる薬剤', level:2},
+    {label:'バイタル安定・意識清明', level:3},
+  ]},
+  '熱中症疑い': {baseline:3, flags:[
+    {label:'高体温+意識障害(JCS2桁以上)', level:1},
+    {label:'高体温のみで意識清明', level:3},
+  ]},
+  '溺水': {baseline:2, flags:[
+    {label:'心肺停止', level:1},
+    {label:'呼吸障害・低酸素がある', level:2},
+    {label:'無症状で経過観察のみ', level:4},
+  ]},
+  '動物咬傷・虫刺症': {baseline:4, flags:[
+    {label:'アナフィラキシー症状(喘鳴・血圧低下)を伴う', level:1},
+    {label:'局所の腫脹・疼痛のみ', level:4},
+  ]},
+  '血尿・排尿障害': {baseline:4, flags:[
+    {label:'高度な尿閉で腎後性腎不全が疑われる', level:3},
+    {label:'無症候性の血尿のみ', level:4},
+  ]},
+  '眼痛・視力障害': {baseline:3, flags:[
+    {label:'急性の視力低下', level:2},
+    {label:'化学物質による眼損傷', level:1},
+    {label:'慢性的な軽度の違和感のみ', level:4},
+  ]},
+  '皮膚症状(発疹・蜂窩織炎)': {baseline:4, flags:[
+    {label:'急速に拡大する蜂窩織炎+発熱', level:2},
+    {label:'粘膜疹・水疱を伴う広範囲皮疹(SJS/TEN疑い)', level:1},
+    {label:'限局的な軽度の発疹のみ', level:4},
+  ]},
+  '咽頭痛・気道異物感': {baseline:4, flags:[
+    {label:'呼吸苦・吸気性喘鳴を伴う', level:1},
+    {label:'唾液を飲み込めない・流涎', level:2},
+    {label:'軽度の咽頭痛のみ', level:4},
+  ]},
+  '背部痛': {baseline:4, flags:[
+    {label:'突然発症した引き裂かれるような痛み(大動脈解離を疑う)', level:1},
+    {label:'下肢のしびれ・脱力など神経学的異常を伴う', level:2},
+    {label:'慢性的な腰痛の悪化', level:4},
+  ]},
+  '関節痛・四肢の腫脹(非外傷)': {baseline:4, flags:[
+    {label:'関節の変形や血流障害を伴う', level:1},
+    {label:'高度な腫脹・熱感・発熱(化膿性関節炎を疑う)', level:2},
+    {label:'慢性的な軽度の痛みのみ', level:4},
+  ]},
+};
+
+function buildJTAS(main){
+  main.appendChild(head('JTAS学習トレーナー(First Look+主訴+バイタルサイン)', 'CTAS/JTASの一般的な判定フレームに沿った学習用の緊急度推定', 'heli'));
+  main.appendChild((()=>{const p=document.createElement('div');p.className='small-note';p.style.marginBottom='4px';p.innerHTML='<b>重要な注意:</b> 正式なJTAS(緊急度判定支援システム)は日本救急医学会・日本救急看護学会が監修する約170種類の主訴別アルゴリズムを用いる有償・研修必須の公式システムです。本ツールはCTAS/JTASの一般的な判定の枠組み(First Look→主訴→修飾因子)を模した学習用トレーナーで、代表的な主訴25種の一般的な赤旗所見を抜粋したものです。<b>正式なJTASの代替にはならず、実際のトリアージ判定資格を与えるものでもありません。</b>公式の判定手順を学ぶには、日本救急医学会が案内する公式JTAS研修・eラーニングを受講してください。';return p;})());
+
+  main.appendChild((()=>{const h=document.createElement('div');h.className='flabel';h.style.margin='4px 0';h.textContent='① First Look(全体印象)';return h;})());
+  const flCard = document.createElement('div'); flCard.className='card';
+  flCard.innerHTML = `<label class="check-row" style="padding:2px 0;">
+      <input type="checkbox" id="firstLookSick">
+      <span class="crow-text"><span>パッと見て「重症感」がある(ぐったりしている・顔色が悪い・努力様呼吸など)</span>
+      <span class="fhint" style="margin:2px 0 0">CTASの概念で「Sick or Not sick」と呼ばれる、詳細な問診の前に行う直感的な全体印象。該当する場合、以降の項目の選択に関わらず高緊急度側に倒す。</span></span>
+    </label>`;
+  main.appendChild(flCard);
+  flCard.querySelector('#firstLookSick').addEventListener('change', ()=>update());
+
+  main.appendChild((()=>{const h=document.createElement('div');h.className='flabel';h.style.margin='16px 0 4px';h.textContent='② 主訴を選ぶ(任意・25種)';return h;})());
+  const complaintCard = document.createElement('div'); complaintCard.className='card';
+  complaintCard.innerHTML = `<div class="field"><select id="complaintSelect">
+    <option value="">選択しない(バイタルサインのみで判定)</option>
+    ${Object.keys(JTAS_COMPLAINTS).map(c=>`<option value="${c}">${c}</option>`).join('')}
+  </select></div>`;
+  main.appendChild(complaintCard);
+  const flagsWrap = document.createElement('div');
+  main.appendChild(flagsWrap);
+
+  main.appendChild((()=>{const h=document.createElement('div');h.className='flabel';h.style.margin='16px 0 4px';h.textContent='③ バイタルサイン修飾因子';return h;})());
+  const fields = [
+    {label:'気道・呼吸', hint:'努力呼吸=呼吸補助筋を使う・鼻翼呼吸・シーソー呼吸などの所見。', options:[
+      {label:'正常',value:5},{label:'軽度の努力呼吸・SpO2 95%以上',value:4},
+      {label:'中等度の努力呼吸・SpO2 90〜94%',value:3},{label:'高度の呼吸窮迫・SpO2<90%',value:2},
+      {label:'気道閉塞または無呼吸',value:1}]},
+    {label:'意識レベル(概算GCS)', hint:'JCSしか分からない場合はJCS0〜1→GCS15相当、JCS2〜3桁→GCS14以下の目安で代用可。', options:[
+      {label:'GCS15・清明',value:5},{label:'GCS14相当・軽度低下',value:4},
+      {label:'GCS10〜13相当',value:3},{label:'GCS9相当以下',value:2},{label:'反応なし',value:1}]},
+    {label:'循環(血圧・脈拍)', hint:'普段の血圧が高い患者では「正常範囲」の数値でも相対的低血圧になりうる点に注意。', options:[
+      {label:'正常範囲',value:5},{label:'軽度異常(頻脈など)',value:4},
+      {label:'収縮期血圧80〜89mmHgまたは高度頻脈',value:3},{label:'収縮期血圧<80mmHgでショック徴候',value:2},
+      {label:'心停止・脈拍触知不能',value:1}]},
+    {label:'体温', hint:'発熱・低体温いずれも敗血症など重症化のサインになりうる。', options:[
+      {label:'36〜37.5℃',value:5},{label:'37.5〜38.5℃',value:4},
+      {label:'38.5℃超、または35〜36℃',value:3},{label:'35℃未満の低体温',value:2}]},
+    {label:'出血', hint:'外傷・消化管出血・産科出血などを含む活動性出血の程度。', options:[
+      {label:'なし',value:5},{label:'軽度(自然止血・圧迫で制御可)',value:4},
+      {label:'中等度(持続する出血)',value:3},{label:'大量出血・止血困難',value:1}]},
+    {label:'疼痛スケール(NRS)', hint:'Numeric Rating Scale。0=痛みなし、10=想像できる最悪の痛み、として患者に自己申告してもらう。', options:[
+      {label:'0(なし)',value:5},{label:'1〜3(軽度)',value:4},{label:'4〜7(中等度)',value:3},{label:'8〜10(高度)',value:2}]},
+  ];
+  const levelInfo = {
+    1:{label:'レベル1:蘇生(Resuscitation)', sub:'即時対応', desc:'生命の危機が切迫。心肺停止、気道閉塞など。', level:'bad'},
+    2:{label:'レベル2:緊急(Emergent)', sub:'目安15分以内', desc:'重篤化のリスクが高く早急な治療が必要。ショック徴候、高度呼吸窮迫など。', level:'bad'},
+    3:{label:'レベル3:準緊急(Urgent)', sub:'目安30分以内', desc:'重篤化しうる状態。中等度の症状・バイタル異常。', level:'warn'},
+    4:{label:'レベル4:低緊急(Less urgent)', sub:'目安60分以内', desc:'状態は比較的安定しているが医学的評価が必要。', level:'warn'},
+    5:{label:'レベル5:非緊急(Non-urgent)', sub:'目安120分以内', desc:'緊急性は低く、待機可能な軽症。', level:'good'},
+  };
+  const res = resultBox('—','最も緊急度の高い項目を採用','','good');
+  let complaintFlagsCard = null;
+
+  const update = ()=>{
+    const vitalWorst = Math.min(...card.getValues());
+    let worst = vitalWorst;
+    let notes = [];
+    const complaint = complaintCard.querySelector('#complaintSelect').value;
+    if(complaint){
+      const def = JTAS_COMPLAINTS[complaint];
+      const checkedLevels = complaintFlagsCard
+        ? complaintFlagsCard.getChecked().map((c,i)=>c?def.flags[i].level:99)
+        : [99];
+      const complaintWorst = Math.min(def.baseline, ...checkedLevels);
+      worst = Math.min(worst, complaintWorst);
+      notes.push(`主訴「${complaint}」由来のレベル: ${complaintWorst}`);
+    }
+    const firstLook = flCard.querySelector('#firstLookSick').checked;
+    if(firstLook){
+      worst = Math.min(worst, 2);
+      notes.push('First Look陽性のためレベル2以上を確保(重症感がある場合は詳細項目より全体印象を優先)');
+    }
+    const info = levelInfo[worst];
+    res.className='result '+levelClass(info.level);
+    res.querySelector('.score').textContent = 'Lv.'+worst;
+    res.querySelector('.verdict').textContent = info.label+'('+info.sub+')';
+    noteEl.textContent = notes.join(' / ');
+  };
+
+  function renderComplaintFlags(){
+    flagsWrap.innerHTML = '';
+    const complaint = complaintCard.querySelector('#complaintSelect').value;
+    if(!complaint){ complaintFlagsCard = null; update(); return; }
+    const def = JTAS_COMPLAINTS[complaint];
+    const flagItems = def.flags.map(f=>({label:f.label, value:f.level}));
+    complaintFlagsCard = checklistCard(flagItems, update);
+    // relabel point badges to show suggested level instead of +N
+    complaintFlagsCard.querySelectorAll('.pt').forEach((el,i)=>{ el.textContent = 'Lv.'+def.flags[i].level; });
+    const note = document.createElement('div'); note.className='small-note'; note.style.marginBottom='6px';
+    note.textContent = `該当する所見があればチェック(いずれも該当なしの場合はこの主訴の目安レベル${def.baseline}を採用)`;
+    flagsWrap.appendChild(note);
+    flagsWrap.appendChild(complaintFlagsCard);
+    update();
+  }
+  complaintCard.querySelector('#complaintSelect').addEventListener('change', renderComplaintFlags);
+
+  const card = selectSumCard(fields, update);
+  main.appendChild(card);
+  main.appendChild(res);
+  const noteEl = document.createElement('div'); noteEl.className='small-note';
+  main.appendChild(noteEl);
+  update();
+
+  const refCard = document.createElement('div'); refCard.className='card';
+  const tbl = document.createElement('table'); tbl.className='lookup';
+  tbl.innerHTML = `<thead><tr><th>レベル</th><th>目標対応時間</th><th>目安</th></tr></thead>
+    <tbody>${Object.values(levelInfo).map(v=>`<tr><td>${v.label}</td><td>${v.sub}</td><td>${v.desc}</td></tr>`).join('')}</tbody>`;
+  refCard.appendChild(tbl);
+  main.appendChild((()=>{const h=document.createElement('div');h.className='flabel';h.style.margin='14px 0 8px';h.textContent='JTAS 5段階の全体像(参考)';return h;})());
+  main.appendChild(refCard);
+
+  main.appendChild(sourceBox([
+    '日本救急医学会・日本救急看護学会 監修. JTAS緊急度判定支援システム 2017年版(公式ガイドブック・eラーニングは同学会サイトを参照)。',
+    'Bullard MJ, et al. Revisions to the Canadian Emergency Department Triage and Acuity Scale (CTAS). CJEM. 2008/2017 — First Look・主訴・修飾因子という判定の枠組み自体は本文献等で一般公開されている。',
+    '本ツールは代表的な主訴25種の一般的な赤旗所見を用いた学習用トレーナーであり、正式なJTAS(約170主訴のアルゴリズム)そのものではない。実際のトリアージ運用・資格取得には公式研修が必要。',
+  ]));
+}
+
+// ポケット支援ツールから ?tool=ID で直接開く
+(function(){const q=new URLSearchParams(location.search).get('tool');if(q&&TOOLS.some(g=>g.items.some(i=>i.id===q))){current=q;}})();
+renderNav();
+renderMain();
+</script>
+
+</body></html>
