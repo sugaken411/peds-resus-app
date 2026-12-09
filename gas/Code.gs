@@ -741,6 +741,41 @@ function getPortalData(ss) {
 // ----------------------------------------------------
 // 【全マスタ完全統合取得ロジック】
 // ----------------------------------------------------
+// ----------------------------------------------------
+// 【成人データ（ポケット支援ツール用・別スプレッドシート）】
+// 小児マスタとは別管理。読めなくても小児側は動くよう、失敗時は空配列を返す。
+// ----------------------------------------------------
+var ADULT_SHEET_ID = '1eMTyV7zb_6wcegCERmbLHfaXzBL32zNQyEIEO2J48EY';
+function getAdultData() {
+  var out = [];
+  try {
+    var sh = SpreadsheetApp.openById(ADULT_SHEET_ID).getSheetByName('成人データ');
+    if (!sh) return out;
+    var hm = getHeaderMap(sh); var vals = sh.getDataRange().getValues();
+    for (var i = 1; i < vals.length; i++) {
+      var r = vals[i]; var name = String(safeGet(r, hm, '表示名')).trim();
+      if (!name) continue;
+      var kind = String(safeGet(r, hm, '種別')).trim();
+      var pd = parseFloat(safeGet(r, hm, '製品用量')) || 0; var pu = String(safeGet(r, hm, '製品単位')).trim();
+      var steps = []; for (var j = 1; j <= 10; j++) { var sv = safeGet(r, hm, 'Step' + j); if (sv !== '' && !isNaN(parseFloat(sv))) steps.push(parseFloat(sv)); }
+      var flags = readStockFlags(r, hm);
+      var mx = parseFloat(safeGet(r, hm, '最大投与量(上限)'));
+      out.push({
+        mode: String(safeGet(r, hm, 'モード')).trim() || '成人', category: String(safeGet(r, hm, 'カテゴリ')).trim(), kind: kind,
+        type: kind, btnName: name, name: String(safeGet(r, hm, '商品名(代表)')).trim() || name, generic: String(safeGet(r, hm, '一般名')).trim(),
+        comp: String(safeGet(r, hm, '組成・希釈')).trim(), stdDose: parseFloat(safeGet(r, hm, '標準投与量')) || 0, unit: String(safeGet(r, hm, '投与量単位')).trim(),
+        spec: pd ? (pd + pu) : '', concMg: kind === '持続薬' ? pd : pd * (pu.toLowerCase() === 'g' ? 1000 : 1), amountUnit: kind === '持続薬' ? pu : '',
+        concVol: parseFloat(safeGet(r, hm, '製品容量(mL)')) || 0, maxDose: isNaN(mx) ? 9999 : mx, steps: steps,
+        minW: parseFloat(safeGet(r, hm, '対象体重_下限(kg)')) || 0, maxW: parseFloat(safeGet(r, hm, '対象体重_上限(kg)')) || 9999,
+        size: String(safeGet(r, hm, 'サイズ・規格')).trim(),
+        items: String(safeGet(r, hm, '含まれる項目名(セット用・読点区切り)')).split(/[、,]/).map(function (s) { return s.trim(); }).filter(String),
+        note: String(safeGet(r, hm, '備考')).trim(), source: String(safeGet(r, hm, '出典')).trim(), approved: flags.approved, stocked: flags.stocked
+      });
+    }
+  } catch (e) { /* 成人データが読めなくても小児の動作は止めない */ }
+  return out;
+}
+
 function getMasterData() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) throw new Error("スプレッドシートに接続できません。");
@@ -954,7 +989,8 @@ function getMasterData() {
     treatments: data.treatments,
     tests: data.tests,
     ventilators: data.ventilators,
-    settings: data.settings
+    settings: data.settings,
+    adult: getAdultData()
   };
 }
 

@@ -30,9 +30,9 @@
     return { v: b.v / vol, dim: b.dim, text: fmt((d.concMg || 0) / vol, 3) + h + '/mL' };
   }
   function single(d, wt) {
-    if (!(d.stdDose > 0) || !(wt > 0)) return null;
     var u = String(d.unit || '');
     var perKg = /\/kg/.test(u);
+    if (!(d.stdDose > 0) || (perKg && !(wt > 0))) return null;
     var dose = perKg ? d.stdDose * wt : d.stdDose;
     var capped = false;
     if (d.maxDose && d.maxDose < 9999 && dose > d.maxDose) { dose = d.maxDose; capped = true; }
@@ -53,10 +53,10 @@
   }
   // 持続薬の流量 mL/h（γ=μg/kg/min, ng/kg/min, mg/kg/h, μg/kg/h, U/kg/h に対応）
   function contRate(d, step, wt) {
-    if (!(wt > 0) || !(d.concMg > 0) || !(d.concVol > 0) || !(step > 0)) return null;
     var u = String(d.unit || '').replace(/µ/g, 'μ');
     var perMin = /min/.test(u) || u.trim() === 'γ';
     var perKg = /kg/.test(u) || u.trim() === 'γ';
+    if ((perKg && !(wt > 0)) || !(d.concMg > 0) || !(d.concVol > 0) || !(step > 0)) return null;
     var amt = toBase(d.concMg, contAmountUnit(d));
     var dz = toBase(step * (perKg ? wt : 1) * (perMin ? 60 : 1), head(u));
     if (!amt || !dz || amt.dim !== dz.dim) return null;
