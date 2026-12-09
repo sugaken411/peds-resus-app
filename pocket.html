@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f2f2f7">
+<title>ポケット支援ツール</title>
+<style>
+:root{
+  --bg:#f2f2f7; --card:#fff; --ink:#1c1c1e; --sub:#6e6e73; --line:rgba(60,60,67,.14);
+  --peds:#2e7d5b; --peds-soft:#e3f2ea; --adult:#1f4f8a; --adult-soft:#e4edf8;
+  --accent:var(--peds); --accent-soft:var(--peds-soft);
+  --red:#d32f2f; --red-soft:#ffebeb; --amber:#b26a00; --amber-soft:#fff4e0;
+  --safe-top:env(safe-area-inset-top); --safe-bot:env(safe-area-inset-bottom);
+  --fs:15px;
+}
+body.mode-adult{--accent:var(--adult);--accent-soft:var(--adult-soft)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html{font-size:var(--fs)}
+body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;background:var(--bg);color:var(--ink);
+  padding-top:calc(104px + var(--safe-top));padding-bottom:calc(76px + var(--safe-bot));-webkit-font-smoothing:antialiased;line-height:1.45}
+button,input,select{font:inherit;color:inherit}
+input,select{font-size:max(16px,1rem)!important}
+header{position:fixed;top:0;left:0;right:0;z-index:20;padding:calc(8px + var(--safe-top)) 12px 8px;background:rgba(242,242,247,.94);
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-bottom:.5px solid var(--line)}
+.hdr{display:flex;align-items:center;gap:8px;max-width:1100px;margin:0 auto}
+.hdr h1{font-size:1rem;font-weight:700;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hdr a,.hdr button.small{font-size:.8rem;color:var(--accent);text-decoration:none;background:none;border:0;padding:6px}
+.seg{display:inline-flex;background:#e3e3e8;border-radius:9px;padding:2px}
+.seg button{border:0;background:none;padding:5px 12px;border-radius:7px;font-size:.85rem;font-weight:600;color:var(--sub)}
+.seg button.on{background:#fff;color:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.ptbar{max-width:1100px;margin:6px auto 0;display:flex;gap:8px;align-items:center;background:var(--accent);color:#fff;border-radius:10px;padding:6px 10px;font-size:.85rem;cursor:pointer}
+.ptbar b{font-size:1.15rem}
+.ptbar .rng{opacity:.85;font-size:.78rem}
+.ptbar .src{margin-left:auto;font-size:.72rem;opacity:.85;text-align:right}
+main{max-width:1100px;margin:0 auto;padding:10px 12px}
+.page{display:none}.page.on{display:block}
+.card{background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.card h2{font-size:.95rem;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.card h2 .hint{font-weight:400;font-size:.75rem;color:var(--sub);margin-left:auto}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.row label{font-size:.8rem;color:var(--sub);min-width:4.5em}
+input.num,input.txt,select{border:1px solid var(--line);border-radius:9px;padding:9px 10px;background:#fafafa;min-width:0}
+input.num{width:6.2em;text-align:right;font-size:1.05rem}
+input.txt{flex:1;width:100%}
+.unit{font-size:.85rem;color:var(--sub)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 11px;font-size:.82rem}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.note{font-size:.75rem;color:var(--sub)}
+.warn{font-size:.78rem;color:var(--amber);background:var(--amber-soft);border-radius:8px;padding:6px 8px;margin-top:6px}
+.danger{color:var(--red)}
+.btn{border:0;border-radius:10px;padding:10px 14px;background:var(--accent);color:#fff;font-weight:600}
+.btn.ghost{background:#e9e9ee;color:var(--ink)}
+.res-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}
+.res-summary div{background:var(--accent-soft);border-radius:10px;padding:8px;text-align:center}
+.res-summary b{display:block;font-size:1.25rem;color:var(--accent)}
+.res-summary span{font-size:.72rem;color:var(--sub)}
+/* accordion */
+details.acc{background:var(--card);border-radius:14px;margin-bottom:10px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+details.acc>summary{list-style:none;padding:12px 14px;font-weight:700;font-size:.95rem;display:flex;align-items:center;gap:8px;cursor:pointer}
+details.acc>summary::-webkit-details-marker{display:none}
+details.acc>summary::after{content:"›";margin-left:auto;transform:rotate(90deg);transition:.2s;color:var(--sub);font-size:1.2rem}
+details.acc[open]>summary::after{transform:rotate(-90deg)}
+details.acc>summary .cnt{font-weight:400;font-size:.75rem;color:var(--sub)}
+.acc-body{padding:0 10px 10px}
+.item{border-top:.5px solid var(--line);padding:9px 4px;display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:baseline}
+.item .nm{font-weight:600;font-size:.9rem}
+.item .val{text-align:right;font-weight:700;color:var(--accent);font-size:1.05rem;white-space:nowrap}
+.item .val small{display:block;font-weight:400;font-size:.72rem;color:var(--sub)}
+.item .sub{grid-column:1/-1;font-size:.75rem;color:var(--sub)}
+.item .why{grid-column:1/-1;font-size:.75rem;color:#3a3a3c;background:#f6f6f8;border-radius:8px;padding:6px 8px;display:none}
+.item.open .why{display:block}
+.badge{display:inline-block;font-size:.65rem;border-radius:5px;padding:1px 5px;margin-left:4px;vertical-align:middle;font-weight:600}
+.badge.no{background:var(--red-soft);color:var(--red)}
+.badge.warn{background:var(--amber-soft);color:var(--amber)}
+.badge.kind{background:#eee;color:#555}
+table.steps{width:100%;border-collapse:collapse;font-size:.78rem;grid-column:1/-1;margin-top:4px}
+table.steps th,table.steps td{border:.5px solid var(--line);padding:4px 3px;text-align:center}
+table.steps th{background:#f6f6f8;font-weight:600}
+table.steps td.hl{color:var(--accent);font-weight:700}
+.sizes{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.size{border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-weight:600;font-size:.9rem;color:var(--sub);background:#fafafa}
+.size.main{border-color:var(--accent);background:var(--accent);color:#fff}
+.cpa{border:2px solid var(--red);}
+.cpa summary{color:var(--red)}
+.empty{text-align:center;color:var(--sub);font-size:.85rem;padding:18px}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;background:rgba(249,249,251,.96);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  border-top:.5px solid var(--line);padding-bottom:var(--safe-bot)}
+nav.tabs button{flex:1;border:0;background:none;padding:7px 0 6px;font-size:.68rem;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:1px}
+nav.tabs button .ic{font-size:1.25rem}
+nav.tabs button.on{color:var(--accent);font-weight:700}
+#loader{position:fixed;inset:0;background:rgba(242,242,247,.85);display:flex;align-items:center;justify-content:center;z-index:50;font-size:.9rem;color:var(--sub)}
+.hit-kind{font-size:.68rem;color:#fff;background:var(--sub);border-radius:5px;padding:1px 6px;margin-right:6px}
+@media (min-width:820px){
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .grid2>*{margin-bottom:0}
+  #res-area{columns:2;column-gap:12px}
+  #res-area details.acc{break-inside:avoid}
+}
+@media print{header,nav.tabs,#loader{display:none!important}body{padding:0}.page{display:block!important}details.acc{break-inside:avoid}}
+</style>
+</head>
+<body class="mode-peds">
+<div id="loader">マスタを読み込み中…</div>
+
+<header>
+  <div class="hdr">
+    <a href="portal.html" aria-label="ポータルへ">‹ ポータル</a>
+    <h1>ポケット支援ツール</h1>
+    <div class="seg" id="mode-seg">
+      <button data-mode="peds" class="on" onclick="setMode('peds')">小児</button>
+      <button data-mode="adult" onclick="setMode('adult')">成人</button>
+    </div>
+    <button class="small" onclick="bumpFont()" title="文字サイズ">A±</button>
+  </div>
+  <div class="ptbar" onclick="go('input')">
+    <span>体重</span><b id="bar-w">--</b><span class="rng" id="bar-rng"></span>
+    <span id="bar-age" style="margin-left:6px"></span>
+    <span class="src" id="bar-src">基本情報を入力</span>
+  </div>
+</header>
+
+<main>
+<!-- ① 基本情報 -->
+<section class="page on" id="pg-input">
+  <div class="card" id="mode-hint" style="display:none"></div>
+  <div class="grid2">
+    <div class="card">
+      <h2>⚖️ 体重<span class="hint">わかれば最優先</span></h2>
+      <div class="row"><input class="num" id="in-w" inputmode="decimal" placeholder="--" oninput="recalc()"><span class="unit">kg（実測・申告）</span></div>
+      <h2 style="margin-top:6px">📏 身長</h2>
+      <div class="row"><input class="num" id="in-h" inputmode="decimal" placeholder="--" oninput="recalc()"><span class="unit">cm</span></div>
+      <div class="row"><label>性別</label><div class="chips" id="sex-chips">
+        <button class="chip on" data-v="" onclick="pick('sex',this)">不明</button>
+        <button class="chip" data-v="m" onclick="pick('sex',this)">男</button>
+        <button class="chip" data-v="f" onclick="pick('sex',this)">女</button></div></div>
+    </div>
+    <div class="card">
+      <h2>🎂 年齢<span class="hint">どれか1つでOK</span></h2>
+      <div class="row"><label>年齢</label><input class="num" id="in-ay" inputmode="numeric" placeholder="歳" oninput="recalc()"><span class="unit">歳</span>
+        <input class="num" id="in-am" inputmode="numeric" placeholder="ヶ月" oninput="recalc()" style="width:4.5em"><span class="unit">ヶ月</span></div>
+      <div class="row"><label>生年月日</label><input class="txt" type="date" id="in-dob" onchange="recalc()" style="max-width:12em"></div>
+      <div class="row" style="align-items:flex-start"><label>年代</label><div class="chips" id="era-chips"></div></div>
+      <p class="note">年齢がはっきりしないときは「年代」を選ぶと、体重を幅で出して両端の量を表示します。</p>
+    </div>
+  </div>
+  <div class="card">
+    <h2>📋 推定結果</h2>
+    <div class="res-summary">
+      <div><b id="sum-w">--</b><span>計算に使う体重</span></div>
+      <div><b id="sum-rng">--</b><span>幅（両端で計算）</span></div>
+      <div><b id="sum-age">--</b><span>年齢</span></div>
+    </div>
+    <div id="sum-note" class="note" style="margin-top:6px"></div>
+    <div id="sum-vitals" style="margin-top:8px"></div>
+    <div class="row" style="margin-top:10px;margin-bottom:0">
+      <button class="btn" onclick="go('calc')">計算結果を見る ›</button>
+      <button class="btn ghost" onclick="clearInputs()">クリア</button>
+    </div>
+  </div>
+</section>
+
+<!-- ② 計算 -->
+<section class="page" id="pg-calc">
+  <div class="card">
+    <h2>🧮 見たいもの</h2>
+    <div class="chips" id="sec-chips"></div>
+    <div class="row" style="margin:8px 0 0"><input class="txt" id="calc-filter" placeholder="この中で絞り込み（例: 痙攣、ボスミン、チューブ）" oninput="renderCalc()"></div>
+  </div>
+  <div id="res-area"></div>
+</section>
+
+<!-- ③ セット -->
+<section class="page" id="pg-sets">
+  <div class="card">
+    <h2>🧰 セット<span class="hint">開くと今の体重で計算</span></h2>
+    <div class="chips" id="settype-chips"></div>
+  </div>
+  <div id="sets-area"></div>
+</section>
+
+<!-- ④ 検索 -->
+<section class="page" id="pg-search">
+  <div class="card">
+    <h2>🔍 まとめて検索</h2>
+    <input class="txt" id="q" placeholder="薬剤名・セット名・物品・検査値（例: ATP、髄膜炎、Na）" oninput="renderSearch()" autocomplete="off">
+    <div class="chips" style="margin-top:8px" id="kind-chips"></div>
+  </div>
+  <div id="search-area"></div>
+</section>
+
+<!-- ⑤ 資料・学習 -->
+<section class="page" id="pg-lib">
+  <div class="card">
+    <h2>📚 資料・ガイドライン</h2>
+    <p class="note">次の版で、資料アーカイブ（ヘリアプリの資料集と同じ方式）をここに入れ、キーワードを分類ごとの開閉式にします。</p>
+  </div>
+  <details class="acc" open><summary>🧪 検査の基準値（学習用）<span class="cnt" id="test-cnt"></span></summary><div class="acc-body" id="tests-area"></div></details>
+  <details class="acc"><summary>❤️ 年齢別バイタルの目安<span class="cnt">小児</span></summary><div class="acc-body" id="vital-area"></div></details>
+  <div class="card"><p class="note">データは作戦盤と同じマスタ（スプレッドシート）から読み込んでいます。<span id="sync-time"></span>
+    <button class="chip" onclick="reloadMaster()" style="margin-left:6px">再読込</button></p></div>
+</section>
+</main>
+
+<nav class="tabs">
+  <button data-pg="input" class="on" onclick="go('input')"><span class="ic">👤</span>基本情報</button>
+  <button data-pg="calc" onclick="go('calc')"><span class="ic">🧮</span>計算</button>
+  <button data-pg="sets" onclick="go('sets')"><span class="ic">🧰</span>セット</button>
+  <button data-pg="search" onclick="go('search')"><span class="ic">🔍</span>検索</button>
+  <button data-pg="lib" onclick="go('lib')"><span class="ic">📚</span>資料</button>
+</nav>
+
+<script>
+const GAS_API_URL = "https://script.google.com/macros/s/AKfycbxlI9ltio6I-drOn95L8qJ5zhNnVEWct96HA5GaBuknUqw2HSxgfGbOb51pfjch0fEbVQ/exec";
+const CACHE_KEY = 'pocket_master_v1', STATE_KEY = 'pocket_state_v1';
+let M = { drugs:[], equipment:[], scenarios:[], weightMaster:[], pewsMaster:[], tests:[], settings:{}, adult:[] };
+let S = { mode:'peds', sex:'', era:'', sections:['cpa','single','cont','equip'], setType:'', kinds:['set','drug','equip','test'], adultCat:'', font:15 };
+let W = { mid:0, lo:0, hi:0, src:'', ageM:-1, ageText:'', ht:0, htSrc:'' };
+
+// 年代（月齢の範囲）。年齢不明時に体重を幅で出すため
+const ERAS_PEDS = [
+  ['新生児',0,0],['乳児前半(0-5ヶ月)',0,5],['乳児後半(6-11ヶ月)',6,11],['1歳代',12,23],['2歳代',24,35],['3-5歳(幼児)',36,71],
+  ['6-9歳(学童前半)',72,119],['10-12歳(学童後半)',120,155],['中学生',156,191],['高校生',192,216]
+];
+const ERAS_ADULT = [['10代後半',192,227],['20-40代',240,599],['50-60代',600,839],['70代以上',840,1100]];
+const ADULT_CATS = ['蘇生/ACLS','外傷','周産期','中毒','熱傷','脳卒中','敗血症・ショック'];
+const SECTIONS = [['cpa','🚨 CPA'],['single','💉 単発薬'],['cont','⏱ 持続薬'],['equip','🩺 物品サイズ']];
+const KINDS = [['set','セット'],['drug','薬剤'],['equip','物品'],['test','検査値']];
+
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function num(id){const v=String(document.getElementById(id).value||'').replace(/[０-９．]/g,s=>String.fromCharCode(s.charCodeAt(0)-0xFEE0));const n=parseFloat(v);return isNaN(n)?NaN:n}
+function fmt(n,d){if(!isFinite(n))return '--';const r=Number(n.toFixed(d==null?2:d));return String(r)}
+function saveState(){try{const st=Object.assign({},S,{w:document.getElementById('in-w').value,h:document.getElementById('in-h').value,ay:document.getElementById('in-ay').value,am:document.getElementById('in-am').value,dob:document.getElementById('in-dob').value});localStorage.setItem(STATE_KEY,JSON.stringify(st))}catch(e){}}
+
+// ---------- 起動・マスタ読込 ----------
+window.addEventListener('DOMContentLoaded',()=>{
+  try{const st=JSON.parse(localStorage.getItem(STATE_KEY)||'null');if(st){['w','h','ay','am','dob'].forEach(k=>{if(st[k]!=null)document.getElementById('in-'+k).value=st[k]});Object.keys(S).forEach(k=>{if(st[k]!==undefined)S[k]=st[k]})}}catch(e){}
+  const qp=new URLSearchParams(location.search); if(qp.get('mode')==='adult')S.mode='adult'; if(qp.get('w'))document.getElementById('in-w').value=qp.get('w');
+  document.documentElement.style.setProperty('--fs',S.font+'px');
+  try{const c=JSON.parse(localStorage.getItem(CACHE_KEY)||'null');if(c&&c.data){applyMaster(c.data,c.at,true)}}catch(e){}
+  setMode(S.mode,true); reloadMaster();
+});
+function reloadMaster(){
+  const s=document.createElement('script'); s.src=GAS_API_URL+'?callback=onMaster&t='+Date.now();
+  s.onerror=()=>{hideLoader();if(!M.drugs.length)document.getElementById('loader').textContent='マスタを読み込めませんでした。通信を確認してください。'};
+  document.body.appendChild(s); setTimeout(hideLoader,15000);
+}
+function onMaster(res){
+  if(res&&res.status==='success'){const at=Date.now();try{localStorage.setItem(CACHE_KEY,JSON.stringify({at:at,data:res}))}catch(e){}applyMaster(res,at,false)}
+  hideLoader();
+}
+function applyMaster(r,at,cached){
+  M.drugs=r.drugs||[];M.equipment=r.equipment||[];M.scenarios=r.scenarios||[];M.weightMaster=r.weightMaster||[];M.pewsMaster=r.pewsMaster||[];M.tests=r.tests||[];M.settings=r.settings||{};M.adult=r.adult||[];
+  const d=new Date(at);document.getElementById('sync-time').textContent=`（${cached?'保存データ':'同期'} ${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}）`;
+  if(cached)hideLoader(); buildStatic(); recalc();
+}
+function hideLoader(){const l=document.getElementById('loader');if(M.drugs.length||l.textContent.indexOf('読み込めません')<0)l.style.display='none'}
+
+// ---------- 画面切替・モード ----------
+function go(pg){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id==='pg-'+pg));document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.pg===pg));window.scrollTo(0,0);if(pg==='search')setTimeout(()=>document.getElementById('q').focus(),50)}
+function setMode(m,silent){
+  S.mode=m;document.body.className='mode-'+m;
+  document.querySelectorAll('#mode-seg button').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
+  if(!silent)S.era='';
+  buildStatic();recalc();
+}
+function bumpFont(){S.font=S.font>=21?13:S.font+2;document.documentElement.style.setProperty('--fs',S.font+'px');saveState()}
+function pick(group,el){
+  if(group==='sex'){S.sex=el.dataset.v;document.querySelectorAll('#sex-chips .chip').forEach(c=>c.classList.toggle('on',c===el))}
+  if(group==='era'){S.era=(S.era===el.dataset.v)?'':el.dataset.v;if(S.era){['in-ay','in-am','in-dob'].forEach(id=>document.getElementById(id).value='')}}
+  recalc();
+}
+function clearInputs(){['in-w','in-h','in-ay','in-am','in-dob'].forEach(id=>document.getElementById(id).value='');S.era='';recalc()}
+
+function buildStatic(){
+  const eras=S.mode==='adult'?ERAS_ADULT:ERAS_PEDS;
+  document.getElementById('era-chips').innerHTML=eras.map(e=>`<button class="chip ${S.era===e[0]?'on':''}" data-v="${esc(e[0])}" onclick="pick('era',this)">${esc(e[0])}</button>`).join('');
+  document.querySelectorAll('#sex-chips .chip').forEach(c=>c.classList.toggle('on',c.dataset.v===S.sex));
+  document.getElementById('sec-chips').innerHTML=SECTIONS.map(s=>`<button class="chip ${S.sections.includes(s[0])?'on':''}" onclick="toggleArr('sections','${s[0]}')">${s[1]}</button>`).join('');
+  const types=[...new Set(M.scenarios.map(s=>s.type).filter(Boolean))];
+  document.getElementById('settype-chips').innerHTML=['',...types].map(t=>`<button class="chip ${S.setType===t?'on':''}" onclick="S.setType='${esc(t)}';buildStatic();renderSets()">${t?esc(t):'すべて'}</button>`).join('');
+  document.getElementById('kind-chips').innerHTML=KINDS.map(k=>`<button class="chip ${S.kinds.includes(k[0])?'on':''}" onclick="toggleArr('kinds','${k[0]}')">${k[1]}</button>`).join('');
+  const hint=document.getElementById('mode-hint');
+  if(S.mode==='adult'){
+    hint.style.display='block';
+    hint.innerHTML=`<h2>🧑 成人モード</h2><div class="chips">${ADULT_CATS.map(c=>`<button class="chip ${S.adultCat===c?'on':''}" onclick="S.adultCat=(S.adultCat==='${c}'?'':'${c}');buildStatic();renderAll()">${esc(c)}</button>`).join('')}</div>
+      <p class="note" style="margin-top:6px">成人のデータは「支援ツール用データ（成人）」シートで準備中です。入力が進むと、ここで選んだカテゴリの薬剤・物品・セットが表示されます。</p>`;
+  } else hint.style.display='none';
+}
+function toggleArr(key,v){const a=S[key];const i=a.indexOf(v);if(i>=0)a.splice(i,1);else a.push(v);buildStatic();renderAll()}
+
+// ---------- 体重・年齢の推定 ----------
+function wmRow(months){if(!M.weightMaster.length)return null;const m=Math.max(0,Math.min(216,Math.round(months)));let best=null,bd=1e9;M.weightMaster.forEach(r=>{const d=Math.abs(r.months-m);if(d<bd){bd=d;best=r}});return best}
+function midOf(r){if(!r)return 0;return S.sex==='m'?r.m_mid:S.sex==='f'?r.f_mid:(r.m_mid+r.f_mid)/2}
+function lowOf(r){return S.sex==='m'?r.m_low:S.sex==='f'?r.f_low:Math.min(r.m_low,r.f_low)}
+function highOf(r){return S.sex==='m'?r.m_high:S.sex==='f'?r.f_high:Math.max(r.m_high,r.f_high)}
+function hMidOf(r){if(!r)return 0;return S.sex==='m'?r.m_h_mid:S.sex==='f'?r.f_h_mid:(r.m_h_mid+r.f_h_mid)/2}
+function ageTextOf(m){const y=Math.floor(m/12),mm=m%12;return y>0?(mm?`${y}歳${mm}ヶ月`:`${y}歳`):`${mm}ヶ月`}
+
+function recalc(){
+  const w=num('in-w'),h=num('in-h'),ay=num('in-ay'),am=num('in-am'),dob=document.getElementById('in-dob').value;
+  let ageM=-1,ageText='',eraSpan=null;
+  if(dob){const b=new Date(dob),n=new Date();ageM=(n.getFullYear()-b.getFullYear())*12+n.getMonth()-b.getMonth();if(n.getDate()<b.getDate())ageM--;if(ageM<0)ageM=0;ageText=ageTextOf(ageM)+'（生年月日）'}
+  else if(!isNaN(ay)||!isNaN(am)){ageM=(isNaN(ay)?0:ay)*12+(isNaN(am)?0:am);ageText=ageTextOf(ageM)}
+  else if(S.era){const e=(S.mode==='adult'?ERAS_ADULT:ERAS_PEDS).find(x=>x[0]===S.era);if(e){eraSpan=[e[1],e[2]];ageText=e[0]}}
+  const r={mid:0,lo:0,hi:0,src:'',ageM:ageM,ageY:ageM>=0?Math.floor(ageM/12):(eraSpan?Math.floor((eraSpan[0]+eraSpan[1])/24):-1),ageText:ageText,ht:0,htSrc:'',notes:[]};
+  const peds=S.mode==='peds';
+  if(!isNaN(w)&&w>0){r.mid=r.lo=r.hi=w;r.src='実測/申告体重'}
+  else if(peds&&ageM>=0&&M.weightMaster.length){
+    const row=wmRow(ageM);r.mid=midOf(row);r.lo=r.mid;r.hi=r.mid;r.src='年齢から推定（50%タイル）';
+    r.notes.push(`同年齢の体格幅（3〜97%タイル）: ${fmt(lowOf(row),1)}〜${fmt(highOf(row),1)} kg。見た目で大きく違えば体重を入力してください。`);
+    if(ageM>216)r.notes.push('18歳以上は成人モードの利用を検討してください。');
+  }
+  else if(peds&&eraSpan&&M.weightMaster.length){
+    const a=wmRow(eraSpan[0]),b=wmRow(eraSpan[1]),c=wmRow((eraSpan[0]+eraSpan[1])/2);r.lo=midOf(a);r.hi=midOf(b);r.mid=midOf(c);r.src=`年代「${S.era}」から推定（幅あり）`;
+    r.notes.push('年代の初めと終わりの標準体重（50%タイル）を幅として、両端の量を併記しています。');
+  }
+  else if(peds&&!isNaN(h)&&h>0&&M.weightMaster.length){
+    const near=M.weightMaster.filter(x=>Math.abs(hMidOf(x)-h)<=3);
+    if(near.length){const ws=near.map(midOf);r.lo=Math.min(...ws);r.hi=Math.max(...ws);let best=near[0];near.forEach(x=>{if(Math.abs(hMidOf(x)-h)<Math.abs(hMidOf(best)-h))best=x});r.mid=midOf(best);r.src='身長から推定（幅あり）';
+      if(r.ageY<0){r.ageY=Math.floor(best.months/12);r.ageText=`（身長からは約${ageTextOf(best.months)}相当）`}}
+  }
+  if(!isNaN(h)&&h>0){r.ht=h;r.htSrc='実測'}else if(peds&&ageM>=0){r.ht=hMidOf(wmRow(ageM));r.htSrc='年齢から目安'}
+  if(S.mode==='adult'&&!r.mid&&r.ageText)r.notes.push('成人は年齢からの体重推定をしていません。体重（推定でも可）を入力してください。');
+  if(!isNaN(w)&&w>0&&peds&&ageM>=0&&M.weightMaster.length){const row=wmRow(ageM);if(w<lowOf(row)||w>highOf(row))r.notes.push(`⚠️ 入力体重は同年齢の3〜97%タイル（${fmt(lowOf(row),1)}〜${fmt(highOf(row),1)} kg）から外れています。`)}
+  W=r;
+  // 表示
+  const has=W.mid>0;const rng=has&&W.hi-W.lo>0.05;
+  document.getElementById('bar-w').textContent=has?fmt(W.mid,1)+' kg':'--';
+  document.getElementById('bar-rng').textContent=rng?`（${fmt(W.lo,1)}〜${fmt(W.hi,1)}）`:'';
+  document.getElementById('bar-age').textContent=W.ageText?W.ageText.replace(/（.*?）/,''):'';
+  document.getElementById('bar-src').textContent=has?W.src:'基本情報を入力';
+  document.getElementById('sum-w').textContent=has?fmt(W.mid,1)+' kg':'--';
+  document.getElementById('sum-rng').textContent=rng?`${fmt(W.lo,1)}〜${fmt(W.hi,1)}`:(has?'幅なし':'--');
+  document.getElementById('sum-age').textContent=W.ageText?W.ageText.replace(/（.*?）/,''):'--';
+  document.getElementById('sum-note').innerHTML=[has?esc(W.src)+(W.ht?` ／ 身長 ${fmt(W.ht,1)} cm（${W.htSrc}）`:''):'',...W.notes.map(esc)].filter(Boolean).join('<br>');
+  document.getElementById('sum-vitals').innerHTML=vitalsHtml(W.ageY);
+  saveState();renderAll();
+}
+
+// ---------- 薬剤計算 ----------
+const MASS={ng:1e-6,'μg':1e-3,'µg':1e-3,mcg:1e-3,mg:1,g:1000};
+function unitHead(u){u=String(u||'').trim().replace('µ','μ');if(u==='γ')return 'μg';const m=u.match(/^(ng|μg|mcg|mg|g|mEq|U|mL)/i);return m?(m[1]==='ml'?'mL':m[1]):''}
+function toBase(val,u){ // 質量はmgへ、それ以外はそのまま
+  if(MASS[u]!=null)return {v:val*MASS[u],dim:'mass'}; if(/^meq$/i.test(u))return {v:val,dim:'mEq'}; if(u==='U')return {v:val,dim:'U'}; if(u==='mL')return {v:val,dim:'mL'}; return null}
+function singleConc(d){ // 1mLあたりの量
+  const m=String(d.spec||'').match(/[0-9.]+\s*(.*)$/);let pu=m?m[1].trim():'';
+  if(pu==='%')return {v:(d.concMg||0)*10/1,dim:'mass',label:`${d.concMg}%`};  // %w/v → mg/mL
+  if(pu==='g'){return {v:(d.concMg||0)/(d.concVol||1),dim:'mass'}} // GAS側でmg換算済み
+  const b=toBase(d.concMg||0,unitHead(pu));if(!b)return null;return {v:b.v/(d.concVol||1),dim:b.dim};
+}
+function calcSingle(d,wt){
+  if(!(d.stdDose>0)||!(wt>0))return null;
+  const u=String(d.unit||'');const perKg=/\/kg/.test(u);let dose=perKg?d.stdDose*wt:d.stdDose;let capped=false;
+  if(d.maxDose&&d.maxDose<9999&&dose>d.maxDose){dose=d.maxDose;capped=true}
+  const du=unitHead(u);const doseUnit=u.replace(/\/kg.*$/,'').replace(/\/回$/,'');
+  let mL=null;const db=toBase(dose,du);
+  if(db&&db.dim==='mL')mL=db.v; else if(db){const c=singleConc(d);if(c&&c.dim===db.dim&&c.v>0)mL=db.v/c.v}
+  return {dose:dose,doseUnit:doseUnit,mL:mL,capped:capped};
+}
+function contAmountUnit(d){ if(d.amountUnit)return unitHead(d.amountUnit); const t=(d.comp||'')+' '+(d.note||'');const m=t.match(/[0-9.]+\s*(mg|μg|µg|U|単位)/);if(m)return m[1]==='単位'?'U':unitHead(m[1]);return /U\//.test(d.unit)?'U':'mg'}
+function contRate(d,step,wt){ // mL/h
+  if(!(wt>0)||!(d.concMg>0)||!(d.concVol>0))return null;
+  const u=String(d.unit||'').replace('µ','μ');const au=contAmountUnit(d);
+  let perMin=/min/.test(u)||u==='γ';const du=unitHead(u);const per=perMin?60:1;
+  const amt=toBase(d.concMg,au);const dz=toBase(step*wt*per,du);if(!amt||!dz||amt.dim!==dz.dim)return null;
+  return dz.v/(amt.v/d.concVol);
+}
+function badges(x){return (x.approved===false?'<span class="badge no">院内未採用</span>':'')+(x.stocked===false?'<span class="badge warn">常備なし</span>':'')}
+function rangeVal(fn,unit,dp){ // mid値 + 幅
+  const m=fn(W.mid);if(m==null)return '';const showR=W.hi-W.lo>0.05;let small='';
+  if(showR){const a=fn(W.lo),b=fn(W.hi);if(a!=null&&b!=null)small=`<small>幅 ${fmt(a,dp)}〜${fmt(b,dp)} ${unit}</small>`}
+  return `${fmt(m,dp)} ${unit}${small}`;
+}
+function drugItem(d){
+  if(d.type==='持続薬')return contItem(d);
+  const c=calcSingle(d,W.mid);let val='';let sub=[];
+  if(c){val=c.mL!=null?rangeVal(w=>{const z=calcSingle(d,w);return z&&z.mL},'mL',2):rangeVal(w=>{const z=calcSingle(d,w);return z&&z.dose},c.doseUnit,2);
+    sub.push(`${fmt(c.dose,3)} ${esc(c.doseUnit)}${c.capped?' <span class="danger">（上限）</span>':''}`);}
+  else val=`<small>${W.mid>0?'個別に確認':'体重を入力'}</small>`;
+  sub.push(esc(d.comp||''));
+  const why=`標準 ${esc(d.stdDose||'-')} ${esc(d.unit||'')} ／ 上限 ${d.maxDose<9999?esc(d.maxDose):'-'} ／ 製剤 ${esc(d.spec||'')} ${esc(d.concVol||'')}mL${d.note?'<br>'+esc(d.note):''}`;
+  return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(d.btnName||d.name)}${badges(d)}</div><div class="val">${val}</div><div class="sub">${sub.filter(Boolean).join(' ・ ')}</div><div class="why">${why}</div></div>`;
+}
+function contItem(d){
+  const steps=(d.steps||[]).filter(s=>isFinite(s));let tbl='';
+  if(steps.length&&W.mid>0){
+    const rows=[[`${esc(d.unit)}`,steps.map(s=>fmt(s,3))]];const r=steps.map(s=>contRate(d,s,W.mid));
+    if(r.some(v=>v!=null)){rows.push(['mL/h',r.map(v=>v==null?'-':fmt(v,2))]);
+      if(W.hi-W.lo>0.05){rows.push([`${fmt(W.lo,1)}kg`,steps.map(s=>{const v=contRate(d,s,W.lo);return v==null?'-':fmt(v,2)})]);rows.push([`${fmt(W.hi,1)}kg`,steps.map(s=>{const v=contRate(d,s,W.hi);return v==null?'-':fmt(v,2)})])}}
+    tbl=`<table class="steps">${rows.map((rw,i)=>`<tr><th>${rw[0]}</th>${rw[1].map(v=>`<td class="${i===1?'hl':''}">${v}</td>`).join('')}</tr>`).join('')}</table>`;
+  }
+  const c1=contRate(d,1,W.mid);
+  const val=c1!=null?`<small>1${esc(d.unit)}あたり</small>${fmt(c1,2)} mL/h`:`<small>${W.mid>0?'組成を確認':'体重を入力'}</small>`;
+  return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(d.btnName||d.name)}${badges(d)}</div><div class="val">${val}</div><div class="sub">${esc(d.comp||'')}</div>${tbl}<div class="why">${esc(d.note||'')}</div></div>`;
+}
+
+// ---------- 物品（体重の幅に重なるサイズをすべて出す） ----------
+function equipGroups(list){
+  const g={};list.forEach(e=>{(g[e.name]=g[e.name]||{name:e.name,category:e.category,rows:[]}).rows.push(e)});return Object.values(g)}
+function crossCheck(e){const w=[];const a=W.ageY;if(a>=0&&(a<e.minAge||a>e.maxAge))w.push(`年齢目安 ${e.minAge}〜${e.maxAge}歳`);if(W.ht>0&&e.maxH<9999&&(W.ht<e.minH||W.ht>e.maxH))w.push(`身長目安 ${e.minH}〜${e.maxH}cm`);return w}
+function equipItem(gr){
+  const fits=gr.rows.filter(e=>W.hi>=e.minW&&W.lo<=e.maxW);
+  if(W.mid>0&&!fits.length)return '';
+  const mainRows=fits.filter(e=>W.mid>=e.minW&&W.mid<=e.maxW);
+  const sizes=(W.mid>0?fits:gr.rows).map(e=>`<span class="size ${mainRows.includes(e)?'main':''}">${esc(e.size)}</span>`).join('');
+  const ref=mainRows[0]||fits[0];const cc=ref?crossCheck(ref):[];
+  const why=gr.rows.map(e=>`${esc(e.size)}: ${e.minW}〜${e.maxW<9999?e.maxW:''}kg${e.note?' ／ '+esc(e.note):''}`).join('<br>');
+  const st=fits.find(e=>e.approved===false||e.stocked===false);
+  return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(gr.name)}${st?badges(st):''}</div><div class="val"><div class="sizes">${sizes}</div></div>
+    <div class="sub">${esc(gr.category||'')}${fits.length>1&&W.mid>0?' ・ 塗りつぶしが標準体重のサイズ、他は幅の範囲':''}</div>${cc.length?`<div class="warn" style="grid-column:1/-1">⚠️ 体重基準のサイズですが ${cc.join('・')} から外れています。体格を確認</div>`:''}<div class="why">${why}</div></div>`;
+}
+
+// ---------- CPA ----------
+function nearestStep(val,stepStr,max){const st=String(stepStr||'').split(',').map(Number).filter(n=>!isNaN(n)).sort((a,b)=>a-b);if(!st.length)return val;const mx=max||st[st.length-1];if(val>=mx)return mx;for(const s of st){if(val<=s)return s}return mx}
+function cpaHtml(){
+  if(!(W.mid>0))return '<div class="empty">体重または年齢を入力すると表示します</div>';
+  const s=M.settings||{};const steps=s.Defib_Steps||'10,15,20,30,50,70,100,150,200',mx=parseFloat(s.Defib_Max_J)||200;
+  const j=(w,k)=>nearestStep(w*k,steps,mx);const k1=parseFloat(s.Defib_First_J_per_kg)||2,k2=parseFloat(s.Defib_Second_J_per_kg)||4;
+  const adr=w=>Math.min(w*(parseFloat(s.Adrenaline_Dose_per_kg)||0.01)*(parseFloat(s.Adrenaline_Dilution_Ratio)||10000)/1000,parseFloat(s.Adrenaline_Max_Dose)||10);
+  const tubeRows=M.equipment.filter(e=>e.name&&e.name.indexOf('気管チューブ')>=0&&e.name.indexOf('なし')<0);
+  const tube=w=>{const t=tubeRows.find(e=>w>=e.minW&&w<=e.maxW);return t?t.size:'--'};
+  const depth=w=>W.ageY>=1?W.ageY*0.5+12:w*0.5+8;
+  const R=W.hi-W.lo>0.05;const two=(f,u,dp)=>`${fmt(f(W.mid),dp)} ${u}${R?`<small>幅 ${fmt(f(W.lo),dp)}〜${fmt(f(W.hi),dp)} ${u}</small>`:''}`;
+  return `<div class="item"><div class="nm">除細動 初回（${k1}J/kg）</div><div class="val">${two(w=>j(w,k1),'J',0)}</div></div>
+  <div class="item"><div class="nm">除細動 2回目以降（${k2}J/kg）</div><div class="val">${two(w=>j(w,k2),'J',0)}</div></div>
+  <div class="item"><div class="nm">アドレナリン（1万倍希釈）</div><div class="val">${two(adr,'mL',2)}</div><div class="sub">0.01mg/kg = 0.1mL/kg（ボスミン1A+生食9mL）</div></div>
+  <div class="item"><div class="nm">気管チューブ（カフあり）</div><div class="val">${R&&tube(W.lo)!==tube(W.hi)?`${esc(tube(W.lo))}〜${esc(tube(W.hi))}`:esc(tube(W.mid))}</div><div class="sub">深さ目安 ${fmt(depth(W.mid),1)} cm（${W.ageY>=1?'年齢/2+12':'体重/2+8'}）</div></div>`;
+}
+
+// ---------- 年齢別バイタル ----------
+function vitalsHtml(ageY){
+  if(S.mode!=='peds'||ageY<0||!M.pewsMaster.length)return '';
+  const pick=k=>M.pewsMaster.find(p=>p.item.indexOf(k)>=0&&ageY>=p.ageMin&&ageY<=p.ageMax);
+  const L=[['HR','心拍数'],['RR','呼吸数'],['sys','収縮期血圧']].map(([k,n])=>{const p=pick(k);return p?`<span class="chip">${n} ${p.normalMin}〜${p.normalMax}</span>`:''}).join('');
+  return L?`<div class="note" style="margin-bottom:4px">${ageY}歳のバイタル目安</div><div class="chips">${L}</div>`:'';
+}
+
+// ---------- 描画 ----------
+function renderAll(){renderCalc();renderSets();renderSearch();renderLib()}
+function matchQ(q,...xs){if(!q)return true;q=q.toLowerCase();return xs.some(x=>String(x||'').toLowerCase().indexOf(q)>=0)}
+function adultBlock(){
+  const rows=M.adult.filter(a=>!S.adultCat||a.category===S.adultCat);
+  return rows.length?'':'<div class="card empty">成人モードのデータはまだありません。<br>カテゴリ（蘇生/ACLS・外傷・周産期 など）ごとに入力していく予定です。</div>';
+}
+function renderCalc(){
+  const area=document.getElementById('res-area');const q=document.getElementById('calc-filter').value.trim();
+  if(S.mode==='adult'){area.innerHTML=adultBlock();return}
+  let html='';
+  if(S.sections.includes('cpa')&&!q)html+=`<details class="acc cpa" open><summary>🚨 CPA セーフティネット</summary><div class="acc-body">${cpaHtml()}</div></details>`;
+  const byCat=(list)=>{const g={};list.forEach(d=>{(g[d.category||'その他']=g[d.category||'その他']||[]).push(d)});return g};
+  if(S.sections.includes('single')){const g=byCat(M.drugs.filter(d=>d.type==='単発薬'&&matchQ(q,d.btnName,d.name,d.category,d.note)));
+    Object.keys(g).forEach(c=>{html+=`<details class="acc" ${q?'open':''}><summary>💉 ${esc(c)}<span class="cnt">${g[c].length}</span></summary><div class="acc-body">${g[c].map(drugItem).join('')}</div></details>`})}
+  if(S.sections.includes('cont')){const g=byCat(M.drugs.filter(d=>d.type==='持続薬'&&matchQ(q,d.btnName,d.name,d.category,d.note)));
+    Object.keys(g).forEach(c=>{html+=`<details class="acc" ${q?'open':''}><summary>⏱ ${esc(c)}（持続）<span class="cnt">${g[c].length}</span></summary><div class="acc-body">${g[c].map(drugItem).join('')}</div></details>`})}
+  if(S.sections.includes('equip')){const groups=equipGroups(M.equipment.filter(e=>matchQ(q,e.name,e.category,e.note)));const bc={};groups.forEach(g=>{(bc[g.category||'その他']=bc[g.category||'その他']||[]).push(g)});
+    Object.keys(bc).forEach(c=>{const body=bc[c].map(equipItem).join('');if(body)html+=`<details class="acc" ${q?'open':''}><summary>🩺 ${esc(c)}<span class="cnt">${bc[c].length}</span></summary><div class="acc-body">${body}</div></details>`})}
+  if(!M.drugs.length)html='<div class="card empty">マスタを読み込み中です</div>';
+  area.innerHTML=html||'<div class="card empty">該当なし</div>';
+}
+function findItem(name){const n=String(name).trim();return M.drugs.find(d=>d.btnName===n||d.name===n)||null}
+function setBody(s){
+  return s.items.map(it=>{const d=findItem(it);if(d)return drugItem(d);const eq=M.equipment.filter(e=>e.name===it);if(eq.length)return equipItem({name:it,category:eq[0].category,rows:eq})||`<div class="item"><div class="nm">${esc(it)}</div><div class="val"><small>この体重の該当サイズなし</small></div></div>`;
+    return `<div class="item"><div class="nm">${esc(it)}</div><div class="val"><small>マスタ未登録</small></div></div>`}).join('');
+}
+function renderSets(){
+  const area=document.getElementById('sets-area');
+  if(S.mode==='adult'){area.innerHTML=adultBlock();return}
+  const list=M.scenarios.filter(s=>!S.setType||s.type===S.setType);
+  area.innerHTML=list.map((s,i)=>`<details class="acc" ontoggle="if(this.open&&!this.dataset.r){this.querySelector('.acc-body').innerHTML=setBody(M.scenarios[${M.scenarios.indexOf(s)}]);this.dataset.r=1}"><summary>${esc(s.name)}<span class="cnt">${esc(s.type)}・${s.items.length}項目</span></summary><div class="acc-body"></div></details>`).join('')||'<div class="card empty">セットがありません</div>';
+}
+function renderSearch(){
+  const area=document.getElementById('search-area');const q=document.getElementById('q').value.trim();
+  if(!q){area.innerHTML='<div class="card empty">キーワードを入れると、セット・薬剤・物品・検査値をまとめて探します</div>';return}
+  let html='';
+  if(S.kinds.includes('set')){const ss=M.scenarios.filter(s=>matchQ(q,s.name,s.type,s.items.join(' ')));
+    ss.forEach(s=>{html+=`<details class="acc"><summary><span class="hit-kind">セット</span>${esc(s.name)}<span class="cnt">${s.items.length}項目</span></summary><div class="acc-body">${setBody(s)}</div></details>`})}
+  if(S.kinds.includes('drug')){const ds=M.drugs.filter(d=>matchQ(q,d.btnName,d.name,d.category,d.note,d.comp));
+    if(ds.length)html+=`<details class="acc" open><summary><span class="hit-kind">薬剤</span>${ds.length}件</summary><div class="acc-body">${ds.map(d=>{const sets=M.scenarios.filter(s=>s.items.includes(d.btnName)).map(s=>s.name);return drugItem(d).replace('</div><div class="val">',`${sets.length?`<div class="note">セット: ${esc(sets.join('、'))}</div>`:''}</div><div class="val">`)}).join('')}</div></details>`}
+  if(S.kinds.includes('equip')){const gs=equipGroups(M.equipment.filter(e=>matchQ(q,e.name,e.category,e.note)));
+    if(gs.length)html+=`<details class="acc" open><summary><span class="hit-kind">物品</span>${gs.length}件</summary><div class="acc-body">${gs.map(g=>equipItem(g)||`<div class="item"><div class="nm">${esc(g.name)}</div><div class="val"><small>この体重の該当なし</small></div></div>`).join('')}</div></details>`}
+  if(S.kinds.includes('test')){const ts=M.tests.filter(t=>matchQ(q,t.name,t.category,t.subCategory,t.note));
+    if(ts.length)html+=`<details class="acc" open><summary><span class="hit-kind">検査値</span>${ts.length}件</summary><div class="acc-body">${ts.map(testItem).join('')}</div></details>`}
+  area.innerHTML=html||'<div class="card empty">該当なし</div>';
+}
+function testItem(t){return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(t.name)}</div><div class="val">${esc(t.min)}〜${esc(t.max)} <small>${esc(t.unit)}</small></div><div class="sub">${esc(t.category)}${t.subCategory?' ・ '+esc(t.subCategory):''}</div>${t.note?`<div class="why">${esc(t.note)}</div>`:''}</div>`}
+function renderLib(){
+  const g={};M.tests.forEach(t=>{(g[t.category||'その他']=g[t.category||'その他']||[]).push(t)});
+  document.getElementById('test-cnt').textContent=M.tests.length+'項目';
+  document.getElementById('tests-area').innerHTML=Object.keys(g).map(c=>`<details class="acc" style="box-shadow:none;border:.5px solid var(--line)"><summary>${esc(c)}<span class="cnt">${g[c].length}</span></summary><div class="acc-body">${g[c].map(testItem).join('')}</div></details>`).join('')||'<div class="empty">データなし</div>';
+  const items=[...new Set(M.pewsMaster.map(p=>p.item))];
+  document.getElementById('vital-area').innerHTML=items.map(it=>`<div class="item"><div class="nm">${esc(it)}</div><div class="sub">${M.pewsMaster.filter(p=>p.item===it).map(p=>`${p.ageMin}〜${p.ageMax}歳: ${p.normalMin}〜${p.normalMax}`).join(' ／ ')}</div></div>`).join('')||'<div class="empty">データなし</div>';
+}
+</script>
+</body>
+</html>
