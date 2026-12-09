@@ -469,6 +469,10 @@
       <input type="checkbox" id="chk-include-plan" checked onchange="generatePreview()" style="width:auto; margin:0;">
       🚑 作戦盤（準備・想定内容）もまとめて印刷する
     </label>
+    <div class="no-print" style="display:flex; gap:8px; margin-bottom:10px;">
+      <a href="dashboard.html?view=debrief" target="_blank" rel="noopener" class="btn ghost" style="flex:1; text-align:center; text-decoration:none; font-weight:bold; font-size:12px;">📈 振り返りの推移グラフを見る</a>
+      <a href="dashboard.html?view=debrief&amp;print=1" target="_blank" rel="noopener" class="btn ghost" style="flex:1; text-align:center; text-decoration:none; font-weight:bold; font-size:12px;">🖨️ 推移グラフを印刷</a>
+    </div>
     <div class="card" style="padding:0; border:none; box-shadow:none;">
       <div id="print-area"></div>
     </div>
