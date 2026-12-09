@@ -443,6 +443,7 @@
   </div>
 </main>
 
+<script src="js/drugcalc.js"></script>
 <script>
   // -----------------------------------------------------
   // V6.2 完全統合復元ロジック
@@ -919,19 +920,31 @@
 
       let page1HTML = `<div class="p-title">小児救急事前準備作戦盤 【1. 基本情報・統括指示書】</div><table class="p-table"><tr><th>年齢</th><td>${document.getElementById("lbl-age").textContent}</td><th>${bwLabel}</th><td class="p-large-text" style="color:var(--brand);">${wt>0?wt.toFixed(1):'--'} kg</td></tr><tr><th>${bhLabel}</th><td>${ht>0?ht.toFixed(1):'--'} cm</td><th>性別</th><td>${document.querySelector('#g-sex .active')?.textContent||'不明'}</td></tr><tr><th>入電種別</th><td>${originStr} (${facility})</td><th>ETA</th><td>${appState.etaText||'--'}</td></tr><tr><th>バイタル評価</th><td colspan="3">${vitalsHTML}</td></tr><tr><th>酸素投与</th><td colspan="3">${o2Text}</td></tr><tr><th>要請状況・経過</th><td colspan="3" style="white-space:pre-wrap;">${document.getElementById("v-case-summary").value}</td></tr><tr><th>AMPLE</th><td colspan="3">${ampleHTML}</td></tr></table><div class="p-sec-title">■ 初療スタッフ配置（コンタクトリスト）</div><table class="p-table"><tr><th>統括</th><td>${roles.leader.join(', ')||"未指定"}</td><th>気道</th><td>${roles.airway.join(', ')||"未指定"}</td></tr><tr><th>圧迫</th><td>${roles.cpr.join(', ')||"未指定"}</td><th>薬剤</th><td>${roles.route.join(', ')||"未指定"}</td></tr><tr><th>記録</th><td>${roles.record.join(', ')||"未指定"}</td></tr></table>${safetyNetHTML}`;
 
+      // 薬剤量は js/drugcalc.js で単位（mg/μg/g/mEq/U/mL/%、γ・mg/kg/h 等）をそろえて換算する
+      const eh = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+      const dfmt = (n, dp) => DrugCalc.fmt(n, dp);
+      const stockTag = d => (d.approved === false ? ' <span style="color:#d32f2f;font-weight:bold;">[院内未採用]</span>' : '') + (d.stocked === false ? ' <span style="color:#b26a00;font-weight:bold;">[常備なし]</span>' : '');
       let dRowsSingle = ""; master.drugs.filter(d=>appState.checkedItems[d.btnName] && d.type==="単発薬").forEach(d => {
-        let dose = Math.min(d.stdDose * wt, d.maxDose); let v = (wt>0 && d.concMg>0) ? dose / (d.concMg / d.concVol) : 0;
-        dRowsSingle += `<tr><td><b>${d.name}</b><br><span style="font-size:10px;">${d.comp||''}</span></td><td>${dose.toFixed(2)} ${d.unit}</td><td class="p-large-text" style="color:var(--brand);">${v.toFixed(2)} mL</td><td>上限: ${d.maxDose<9999?d.maxDose:'-'} ${d.unit}</td></tr>`;
+        const c = DrugCalc.single(d, wt);
+        let doseCell, volCell;
+        if (c) {
+          doseCell = `<b>${dfmt(c.dose,3)} ${eh(c.doseUnit)}</b>${c.perKg ? `<br><span style="font-size:10px;">${eh(d.stdDose)} ${eh(d.unit)} × ${dfmt(wt,1)}kg</span>` : ''}${c.capped ? '<br><b style="color:#d32f2f;">⚠ 上限量で頭打ち</b>' : ''}`;
+          volCell = c.mL != null ? `${dfmt(c.mL,2)} mL${c.mL < 0.1 ? '<br><span style="font-size:10px;color:#d32f2f;font-weight:bold;">⚠ 微量：希釈して使用</span>' : ''}` : '<span style="font-size:11px;">単位を確認</span>';
+        } else {
+          doseCell = `<span style="font-size:11px;">${wt>0 ? '個別確認（備考参照）' : '体重未入力'}</span>`; volCell = '-';
+        }
+        dRowsSingle += `<tr><td><b>${eh(d.btnName||d.name)}</b>${stockTag(d)}<br><span style="font-size:10px;">${eh(d.comp||'')}${c && c.conc ? ' ／ ' + eh(c.conc) : ''}</span></td><td>${doseCell}</td><td class="p-large-text" style="color:var(--brand);">${volCell}</td><td style="font-size:10px;">上限: ${d.maxDose<9999?eh(d.maxDose):'-'}${d.note ? '<br>' + eh(d.note) : ''}</td></tr>`;
       });
-      let page3HTML = `<div class="p-title">小児救急事前準備作戦盤 【3. ベッドサイド静注用量表 (ショット)】</div><table class="p-table"><thead><tr><th>薬剤名</th><th>実投与用量</th><th>静注液量(mL)</th><th>上限</th></tr></thead><tbody>${dRowsSingle || '<tr><td colspan="4" style="text-align:center;">なし</td></tr>'}</tbody></table>`;
+      let page3HTML = `<div class="p-title">小児救急事前準備作戦盤 【3. ベッドサイド静注用量表 (ショット)】</div><table class="p-table"><thead><tr><th style="width:26%;">薬剤名・組成</th><th style="width:22%;">1回投与量</th><th style="width:16%;">液量(mL)</th><th>上限・注意</th></tr></thead><tbody>${dRowsSingle || '<tr><td colspan="4" style="text-align:center;">なし</td></tr>'}</tbody></table>`;
 
       let dRowsCont = ""; master.drugs.filter(d=>appState.checkedItems[d.btnName] && d.type==="持続薬").forEach(d => {
-        let trs = `<tr><td rowspan="2"><b>${d.name}</b><br><span style="font-size:10px;">${d.comp||''}</span></td><th>${d.unit}</th>`;
-        for(let i=0; i<5; i++){ trs += `<td>${d.steps[i]||'-'}</td>`; } trs += `</tr><tr><th>mL/h</th>`;
-        for(let i=0; i<5; i++){ let val = "-"; if(d.steps[i] && wt>0 && d.concMg && d.concVol) { val = ((d.steps[i] * wt * 60) / ((d.concMg / d.concVol) * 1000)).toFixed(2); } trs += `<td>${val}</td>`; } trs += `</tr>`;
+        const steps = (d.steps || []).filter(s => isFinite(s) && s > 0).slice(0, 7); const n = 7;
+        let trs = `<tr><td rowspan="2"><b>${eh(d.btnName||d.name)}</b>${stockTag(d)}<br><span style="font-size:10px;">${eh(d.comp||'')}${DrugCalc.contConcText(d) ? ' ／ ' + eh(DrugCalc.contConcText(d)) : ''}</span>${d.note ? `<br><span style="font-size:9px;">${eh(d.note)}</span>` : ''}</td><th>${eh(d.unit)}</th>`;
+        for(let i=0; i<n; i++){ trs += `<td>${steps[i]!=null ? dfmt(steps[i],3) : '-'}</td>`; } trs += `</tr><tr><th>mL/h</th>`;
+        for(let i=0; i<n; i++){ const v = steps[i]!=null ? DrugCalc.contRate(d, steps[i], wt) : null; trs += `<td style="font-weight:bold;">${v==null ? '-' : dfmt(v,2)}</td>`; } trs += `</tr>`;
         dRowsCont += trs;
       });
-      let page4HTML = `<div class="p-title">小児救急事前準備作戦盤 【4. ベッドサイド静注用量表 (持続)】</div><table class="p-table"><thead><tr><th>薬剤名</th><th colspan="6">流量換算マトリックス</th></tr></thead><tbody>${dRowsCont || '<tr><td colspan="7" style="text-align:center;">なし</td></tr>'}</tbody></table>`;
+      let page4HTML = `<div class="p-title">小児救急事前準備作戦盤 【4. ベッドサイド静注用量表 (持続)】</div><table class="p-table"><thead><tr><th style="width:24%;">薬剤名・組成・濃度</th><th style="width:9%;">単位</th><th colspan="7">流量換算（体重 ${wt>0?dfmt(wt,1):'--'} kg）</th></tr></thead><tbody>${dRowsCont || '<tr><td colspan="9" style="text-align:center;">なし</td></tr>'}</tbody></table>`;
 
       let eRows = ""; master.equipment.filter(e=>appState.checkedItems[e.name] && wt>=e.minW && wt<=e.maxW).forEach(e => {
         const warn = ageHeightCrossCheck(e, ht, appState.ageY);

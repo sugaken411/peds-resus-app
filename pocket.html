@@ -213,6 +213,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
   <button data-pg="lib" onclick="go('lib')"><span class="ic">📚</span>資料</button>
 </nav>
 
+<script src="js/drugcalc.js"></script>
 <script>
 const GAS_API_URL = "https://script.google.com/macros/s/AKfycbxlI9ltio6I-drOn95L8qJ5zhNnVEWct96HA5GaBuknUqw2HSxgfGbOb51pfjch0fEbVQ/exec";
 const CACHE_KEY = 'pocket_master_v1', STATE_KEY = 'pocket_state_v1';
@@ -342,33 +343,9 @@ function recalc(){
 }
 
 // ---------- 薬剤計算 ----------
-const MASS={ng:1e-6,'μg':1e-3,'µg':1e-3,mcg:1e-3,mg:1,g:1000};
-function unitHead(u){u=String(u||'').trim().replace('µ','μ');if(u==='γ')return 'μg';const m=u.match(/^(ng|μg|mcg|mg|g|mEq|U|mL)/i);return m?(m[1]==='ml'?'mL':m[1]):''}
-function toBase(val,u){ // 質量はmgへ、それ以外はそのまま
-  if(MASS[u]!=null)return {v:val*MASS[u],dim:'mass'}; if(/^meq$/i.test(u))return {v:val,dim:'mEq'}; if(u==='U')return {v:val,dim:'U'}; if(u==='mL')return {v:val,dim:'mL'}; return null}
-function singleConc(d){ // 1mLあたりの量
-  const m=String(d.spec||'').match(/[0-9.]+\s*(.*)$/);let pu=m?m[1].trim():'';
-  if(pu==='%')return {v:(d.concMg||0)*10/1,dim:'mass',label:`${d.concMg}%`};  // %w/v → mg/mL
-  if(pu==='g'){return {v:(d.concMg||0)/(d.concVol||1),dim:'mass'}} // GAS側でmg換算済み
-  const b=toBase(d.concMg||0,unitHead(pu));if(!b)return null;return {v:b.v/(d.concVol||1),dim:b.dim};
-}
-function calcSingle(d,wt){
-  if(!(d.stdDose>0)||!(wt>0))return null;
-  const u=String(d.unit||'');const perKg=/\/kg/.test(u);let dose=perKg?d.stdDose*wt:d.stdDose;let capped=false;
-  if(d.maxDose&&d.maxDose<9999&&dose>d.maxDose){dose=d.maxDose;capped=true}
-  const du=unitHead(u);const doseUnit=u.replace(/\/kg.*$/,'').replace(/\/回$/,'');
-  let mL=null;const db=toBase(dose,du);
-  if(db&&db.dim==='mL')mL=db.v; else if(db){const c=singleConc(d);if(c&&c.dim===db.dim&&c.v>0)mL=db.v/c.v}
-  return {dose:dose,doseUnit:doseUnit,mL:mL,capped:capped};
-}
-function contAmountUnit(d){ if(d.amountUnit)return unitHead(d.amountUnit); const t=(d.comp||'')+' '+(d.note||'');const m=t.match(/[0-9.]+\s*(mg|μg|µg|U|単位)/);if(m)return m[1]==='単位'?'U':unitHead(m[1]);return /U\//.test(d.unit)?'U':'mg'}
-function contRate(d,step,wt){ // mL/h
-  if(!(wt>0)||!(d.concMg>0)||!(d.concVol>0))return null;
-  const u=String(d.unit||'').replace('µ','μ');const au=contAmountUnit(d);
-  let perMin=/min/.test(u)||u==='γ';const du=unitHead(u);const per=perMin?60:1;
-  const amt=toBase(d.concMg,au);const dz=toBase(step*wt*per,du);if(!amt||!dz||amt.dim!==dz.dim)return null;
-  return dz.v/(amt.v/d.concVol);
-}
+// 換算は js/drugcalc.js（作戦盤と共通）
+const calcSingle=(d,w)=>DrugCalc.single(d,w);
+const contRate=(d,s,w)=>DrugCalc.contRate(d,s,w);
 function badges(x){return (x.approved===false?'<span class="badge no">院内未採用</span>':'')+(x.stocked===false?'<span class="badge warn">常備なし</span>':'')}
 function rangeVal(fn,unit,dp){ // mid値 + 幅
   const m=fn(W.mid);if(m==null)return '';const showR=W.hi-W.lo>0.05;let small='';
@@ -379,7 +356,7 @@ function drugItem(d){
   if(d.type==='持続薬')return contItem(d);
   const c=calcSingle(d,W.mid);let val='';let sub=[];
   if(c){val=c.mL!=null?rangeVal(w=>{const z=calcSingle(d,w);return z&&z.mL},'mL',2):rangeVal(w=>{const z=calcSingle(d,w);return z&&z.dose},c.doseUnit,2);
-    sub.push(`${fmt(c.dose,3)} ${esc(c.doseUnit)}${c.capped?' <span class="danger">（上限）</span>':''}`);}
+    sub.push(`${fmt(c.dose,3)} ${esc(c.doseUnit)}${c.capped?' <span class="danger">（上限）</span>':''}${c.mL!=null&&c.mL<0.1?' <span class="danger">微量：希釈して使用</span>':''}`);if(c.conc)sub.push(esc(c.conc));}
   else val=`<small>${W.mid>0?'個別に確認':'体重を入力'}</small>`;
   sub.push(esc(d.comp||''));
   const why=`標準 ${esc(d.stdDose||'-')} ${esc(d.unit||'')} ／ 上限 ${d.maxDose<9999?esc(d.maxDose):'-'} ／ 製剤 ${esc(d.spec||'')} ${esc(d.concVol||'')}mL${d.note?'<br>'+esc(d.note):''}`;
@@ -395,7 +372,7 @@ function contItem(d){
   }
   const c1=contRate(d,1,W.mid);
   const val=c1!=null?`<small>1${esc(d.unit)}あたり</small>${fmt(c1,2)} mL/h`:`<small>${W.mid>0?'組成を確認':'体重を入力'}</small>`;
-  return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(d.btnName||d.name)}${badges(d)}</div><div class="val">${val}</div><div class="sub">${esc(d.comp||'')}</div>${tbl}<div class="why">${esc(d.note||'')}</div></div>`;
+  return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(d.btnName||d.name)}${badges(d)}</div><div class="val">${val}</div><div class="sub">${esc(d.comp||'')}${DrugCalc.contConcText(d)?' ・ '+esc(DrugCalc.contConcText(d)):''}</div>${tbl}<div class="why">${esc(d.note||'')}</div></div>`;
 }
 
 // ---------- 物品（体重の幅に重なるサイズをすべて出す） ----------
