@@ -73,6 +73,7 @@ details.acc>summary .cnt{font-weight:400;font-size:.75rem;color:var(--sub)}
 .item .sub{grid-column:1/-1;font-size:.75rem;color:var(--sub)}
 .item .why{grid-column:1/-1;font-size:.75rem;color:#3a3a3c;background:#f6f6f8;border-radius:8px;padding:6px 8px;display:none}
 .item.open .why{display:block}
+.refs{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.refs a.ref{display:inline-block;padding:5px 9px;border-radius:8px;background:#fff;border:.5px solid #c7c7cc;color:#0a64c8;text-decoration:none;font-size:.78rem}
 .badge{display:inline-block;font-size:.65rem;border-radius:5px;padding:1px 5px;margin-left:4px;vertical-align:middle;font-weight:600}
 .badge.no{background:var(--red-soft);color:var(--red)}
 .badge.warn{background:var(--amber-soft);color:var(--amber)}
@@ -212,6 +213,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
   <div id="lib-docs"></div>
   <details class="acc" open><summary>🧪 検査の基準値（学習用）<span class="cnt" id="test-cnt"></span></summary><div class="acc-body" id="tests-area"></div></details>
   <details class="acc"><summary>❤️ 年齢別バイタルの目安<span class="cnt">小児</span></summary><div class="acc-body" id="vital-area"></div></details>
+  <details class="acc" id="src-acc"><summary>🗂 データの出どころ・編集<span class="cnt">管理</span></summary><div class="acc-body" id="src-area"></div></details>
   <div class="card"><p class="note">データは作戦盤と同じマスタ（スプレッドシート）から読み込んでいます。<span id="sync-time"></span>
     <button class="chip" onclick="reloadMaster()" style="margin-left:6px">再読込</button></p></div>
 </section>
@@ -231,7 +233,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 const GAS_API_URL = "https://script.google.com/macros/s/AKfycbxlI9ltio6I-drOn95L8qJ5zhNnVEWct96HA5GaBuknUqw2HSxgfGbOb51pfjch0fEbVQ/exec";
 const CACHE_KEY = 'pocket_master_v1', STATE_KEY = 'pocket_state_v1';
 let M = { drugs:[], equipment:[], scenarios:[], weightMaster:[], pewsMaster:[], tests:[], settings:{}, adult:[], library:[] };
-let S = { mode:'peds', sex:'', era:'', sections:['cpa','single','cont','equip'], setType:'', kinds:['set','drug','equip','test','tool','doc'], adultCat:'', font:15, libLarge:'', libTags:[] };
+let S = { mode:'peds', sex:'', era:'', sections:['cpa','single','cont','equip'], setType:'', kinds:['set','drug','equip','test','tool','doc'], adultCat:'', font:15, libLarge:'', libTags:[], admin:false };
 let W = { mid:0, lo:0, hi:0, src:'', ageM:-1, ageText:'', ht:0, htSrc:'' };
 
 // 年代（月齢の範囲）。年齢不明時に体重を幅で出すため
@@ -366,6 +368,50 @@ function rangeVal(fn,unit,dp){ // mid値 + 幅
   if(showR){const a=fn(W.lo),b=fn(W.hi);if(a!=null&&b!=null)small=`<small>幅 ${fmt(a,dp)}〜${fmt(b,dp)} ${unit}</small>`}
   return `${fmt(m,dp)} ${unit}${small}`;
 }
+
+// ---------- データの出どころ（どのデータをどのシートから読んでいるか）と編集リンク ----------
+const SHEETS={
+  S:{book:'160S4CczYtCWirfeeJ7cxXgQxvAoknAgeBzF5UTDL0jc',gid:2145729459,name:'小児マスタ「マスタ＿薬品単発」'},
+  C:{book:'160S4CczYtCWirfeeJ7cxXgQxvAoknAgeBzF5UTDL0jc',gid:2121407578,name:'小児マスタ「マスタ＿薬品持続」'},
+  E:{book:'160S4CczYtCWirfeeJ7cxXgQxvAoknAgeBzF5UTDL0jc',gid:162075086,name:'小児マスタ「マスタ＿物品」'},
+  SET:{book:'160S4CczYtCWirfeeJ7cxXgQxvAoknAgeBzF5UTDL0jc',gid:836434973,name:'小児マスタ「マスタ＿セット」'},
+  BW:{book:'160S4CczYtCWirfeeJ7cxXgQxvAoknAgeBzF5UTDL0jc',gid:515831992,name:'小児マスタ「マスタ＿体格」'},
+  V:{book:'160S4CczYtCWirfeeJ7cxXgQxvAoknAgeBzF5UTDL0jc',gid:762283129,name:'小児マスタ「マスタ＿小児基準値」'},
+  T:{book:'160S4CczYtCWirfeeJ7cxXgQxvAoknAgeBzF5UTDL0jc',gid:1419522105,name:'小児マスタ「マスタ＿検査」'},
+  A:{book:'1eMTyV7zb_6wcegCERmbLHfaXzBL32zNQyEIEO2J48EY',gid:681289107,name:'支援ツール用データ（成人）「成人データ」'},
+  L:{book:'17ejBS_Uq6cWxkagnFQknfycbMGnoaV2q7234U5Pwqnc',gid:0,name:'KCH資料アーカイブ「資料データベース」'}};
+function sheetUrl(k,row){const x=SHEETS[k];return `https://docs.google.com/spreadsheets/d/${x.book}/edit#gid=${x.gid}${row?'&range=A'+row:''}`}
+function srcKey(d,isEq){return d.mode?'A':isEq?'E':d.type==='持続薬'?'C':'S'}
+function editLink(d,isEq){if(!S.admin||!d||!d.row)return '';const k=srcKey(d,isEq);return `<a class="ref" href="${sheetUrl(k,d.row)}" onclick="event.stopPropagation()" target="_blank" rel="noopener">✏️ シートで編集（${esc(SHEETS[k].name.replace(/^.*「|」$/g,''))} ${d.row}行）</a>`}
+function renderSrc(){
+  const rows=[
+    ['薬剤（単発）の量・濃度・上限','S','計算式は js/drugcalc.js（作戦盤と共通）'],
+    ['薬剤（持続）の組成・γ表','C','同上'],
+    ['物品のサイズ（体重の範囲）','E',''],
+    ['セット（複数項目のまとめ）','SET',''],
+    ['年齢→体重・身長の推定','BW','50%タイル。3〜97%タイルで外れ値を警告'],
+    ['年齢別バイタル','V','小児JTASは PALS 2020 の値を別に内蔵'],
+    ['検査の基準値','T',''],
+    ['成人モードの全データ','A','カテゴリ列で分類'],
+    ['資料アーカイブ・根拠資料','L','「ポケット公開(◯)」が◯の行だけ表示'],
+  ];
+  document.getElementById('src-area').innerHTML=`<p class="note" style="margin:0 0 8px">GAS（作戦盤と同じWebアプリ）が下のシートを読み、この画面に配信しています。端末にも保存されるので圏外でも使えます。</p>`+
+    rows.map(([what,k,memo])=>`<div class="item"><div class="nm">${esc(what)}</div><div class="val"></div><div class="sub">${esc(SHEETS[k].name)}${memo?' ・ '+esc(memo):''}</div>${S.admin?`<div style="grid-column:1/-1"><a class="ref" href="${sheetUrl(k)}" target="_blank" rel="noopener">✏️ シートを開く</a></div>`:''}</div>`).join('')+
+    `<div class="item"><div class="nm">添付文書</div><div class="val"></div><div class="sub">各シートの「YJコード」からPMDAの添付文書ページを開く（「添付文書URL」があればそちらを優先）</div></div>`+
+    `<div class="item"><div class="nm">スコア・計算ツール</div><div class="val"></div><div class="sub">scores.html に内蔵（GitHub管理）。各ツールの出典から論文・ガイドラインを開ける</div></div>`+
+    `<label class="note" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" ${S.admin?'checked':''} onchange="S.admin=this.checked;saveState();renderAll()"> 管理モード（各項目とシートに「✏️ シートで編集」リンクを出す）</label>`;
+}
+// ---------- 添付文書・根拠資料（シートの YJコード/添付文書URL/根拠資料ID 列） ----------
+function refsHtml(d,isEq){
+  const r=d.refs||{};const L=[];const st='onclick="event.stopPropagation()" target="_blank" rel="noopener"';
+  const pi=/^https?:\/\//.test(r.pi||'')?r.pi:(r.yj?'https://www.pmda.go.jp/PmdaSearch/iyakuDetail/GeneralList/'+encodeURIComponent(r.yj):'');
+  if(pi)L.push(`<a class="ref" href="${esc(pi)}" ${st}>📄 添付文書${isEq?'':'（PMDA）'}</a>`);
+  else if(!isEq){const kw=(d.generic||d.name||d.btnName||'').replace(/[（(].*$/,'').trim();if(kw)L.push(`<a class="ref" href="https://www.kegg.jp/medicus-bin/search_drug?search_keyword=${encodeURIComponent(kw)}" ${st}>🔎 添付文書を検索</a>`)}
+  (r.ids||[]).forEach(id=>{const doc=M.library.find(x=>x.id===id);if(doc&&/^https?:\/\//.test(doc.url||''))L.push(`<a class="ref" href="${esc(doc.url)}" ${st}>📚 ${esc(doc.title)}</a>`)});
+  const src=d.source?`<div class="note">出典: ${esc(d.source)}</div>`:'';
+  const ed=editLink(d,isEq);if(ed)L.push(ed);
+  return L.length||src?`<div class="refs">${L.join('')}${src}</div>`:'';
+}
 function drugItem(d){
   if(d.type==='持続薬')return contItem(d);
   const c=calcSingle(d,W.mid);let val='';let sub=[];
@@ -373,7 +419,7 @@ function drugItem(d){
     sub.push(`${fmt(c.dose,3)} ${esc(c.doseUnit)}${c.capped?' <span class="danger">（上限）</span>':''}${c.mL!=null&&c.mL<0.1?' <span class="danger">微量：希釈して使用</span>':''}`);if(c.conc)sub.push(esc(c.conc));}
   else val=`<small>${W.mid>0?'個別に確認':'体重を入力'}</small>`;
   sub.push(esc(d.comp||''));
-  const why=`標準 ${esc(d.stdDose||'-')} ${esc(d.unit||'')} ／ 上限 ${d.maxDose<9999?esc(d.maxDose):'-'} ／ 製剤 ${esc(d.spec||'')} ${esc(d.concVol||'')}mL${d.note?'<br>'+esc(d.note):''}`;
+  const why=`標準 ${esc(d.stdDose||'-')} ${esc(d.unit||'')} ／ 上限 ${d.maxDose<9999?esc(d.maxDose):'-'} ／ 製剤 ${esc(d.spec||'')} ${esc(d.concVol||'')}mL${d.note?'<br>'+esc(d.note):''}${refsHtml(d)}`;
   return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(d.btnName||d.name)}${badges(d)}</div><div class="val">${val}</div><div class="sub">${sub.filter(Boolean).join(' ・ ')}</div><div class="why">${why}</div></div>`;
 }
 function contItem(d){
@@ -386,7 +432,7 @@ function contItem(d){
   }
   const s0=steps[0]!=null?steps[0]:1;const c1=contRate(d,s0,W.mid);
   const val=c1!=null?`<small>${fmt(s0,3)} ${esc(d.unit)} で</small>${fmt(c1,2)} mL/h`:`<small>${/kg|γ/.test(d.unit)&&!(W.mid>0)?'体重を入力':'組成を確認'}</small>`;
-  return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(d.btnName||d.name)}${badges(d)}</div><div class="val">${val}</div><div class="sub">${esc(d.comp||'')}${DrugCalc.contConcText(d)?' ・ '+esc(DrugCalc.contConcText(d)):''}</div>${tbl}<div class="why">${esc(d.note||'')}</div></div>`;
+  return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(d.btnName||d.name)}${badges(d)}</div><div class="val">${val}</div><div class="sub">${esc(d.comp||'')}${DrugCalc.contConcText(d)?' ・ '+esc(DrugCalc.contConcText(d)):''}</div>${tbl}<div class="why">${esc(d.note||'')}${refsHtml(d)}</div></div>`;
 }
 
 // ---------- 物品（体重の幅に重なるサイズをすべて出す） ----------
@@ -402,7 +448,7 @@ function equipItem(gr){
   const why=gr.rows.map(e=>`${esc(e.size)}${(e.minW>0||e.maxW<999)?`: ${e.minW}〜${e.maxW<999?e.maxW:''}kg`:''}${e.note?' ／ '+esc(e.note):''}`).join('<br>');
   const st=fits.find(e=>e.approved===false||e.stocked===false);
   return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(gr.name)}${st?badges(st):''}</div><div class="val"><div class="sizes">${sizes}</div></div>
-    <div class="sub">${esc(gr.category||'')}${fits.length>1&&W.mid>0?' ・ 塗りつぶしが標準体重のサイズ、他は幅の範囲':''}</div>${cc.length?`<div class="warn" style="grid-column:1/-1">⚠️ 体重基準のサイズですが ${cc.join('・')} から外れています。体格を確認</div>`:''}<div class="why">${why}</div></div>`;
+    <div class="sub">${esc(gr.category||'')}${fits.length>1&&W.mid>0?' ・ 塗りつぶしが標準体重のサイズ、他は幅の範囲':''}</div>${cc.length?`<div class="warn" style="grid-column:1/-1">⚠️ 体重基準のサイズですが ${cc.join('・')} から外れています。体格を確認</div>`:''}<div class="why">${why}${refsHtml({mode:gr.rows[0].mode,row:gr.rows[0].row,refs:{pi:(gr.rows.find(e=>e.refs&&e.refs.pi)||{refs:{}}).refs.pi,ids:[...new Set(gr.rows.flatMap(e=>(e.refs&&e.refs.ids)||[]))]}},true)}</div></div>`;
 }
 
 // ---------- CPA ----------
@@ -431,7 +477,7 @@ function vitalsHtml(ageY){
 }
 
 // ---------- 描画 ----------
-function renderAll(){renderCalc();renderSets();renderSearch();renderLib()}
+function renderAll(){renderCalc();renderSets();renderSearch();renderLib();renderSrc()}
 function matchQ(q,...xs){if(!q)return true;q=q.toLowerCase();return xs.some(x=>String(x||'').toLowerCase().indexOf(q)>=0)}
 function adultRows(kind){return M.adult.filter(a=>(!S.adultCat||a.category===S.adultCat)&&(!kind||a.kind===kind))}
 function adultEmpty(){return '<div class="card empty">成人データがまだ読み込まれていません。<br>「支援ツール用データ（成人）」シートに入力すると表示されます。</div>'}
@@ -446,7 +492,7 @@ function adultCalc(q){
     if(body)html+=`<details class="acc" ${q||S.adultCat?'open':''}><summary>${esc(c)}<span class="cnt">${drugs.length+eqs.length+docs.length}</span></summary><div class="acc-body">${body}</div></details>`});
   return html||'<div class="card empty">該当なし</div>';
 }
-function docItem(a){return `<div class="item open"><div class="nm">📄 ${esc(a.btnName)}</div><div class="val"></div><div class="why">${esc(a.note)}${a.source?`<br><span class="note">出典: ${esc(a.source)}</span>`:''}</div></div>`}
+function docItem(a){return `<div class="item open"><div class="nm">📄 ${esc(a.btnName)}</div><div class="val"></div><div class="why">${esc(a.note)}${refsHtml(a,true)}</div></div>`}
 function renderCalc(){
   const area=document.getElementById('res-area');const q=document.getElementById('calc-filter').value.trim();
   if(S.mode==='adult'){area.innerHTML=adultCalc(q);return}
@@ -502,7 +548,7 @@ function renderTools(){
 }
 const libLbl=s=>String(s||'').replace(/^\d+_/,'').replace(/[（(].*[）)]\s*$/,'');
 function libDocs(){const t=S.mode==='adult'?'成人':'小児';return M.library.filter(d=>!d.target||d.target==='共通'||d.target===t)}
-function docCard(d){return `<div class="doc"><div class="m">${esc(libLbl(d.large))} ・ ${esc(libLbl(d.medium))}${d.date?' ・ 更新 '+esc(d.date):''}</div><div class="t">${esc(d.title)}</div>${d.desc?`<div class="d">${esc(d.desc)}</div>`:''}<div class="tags">${(d.tags||[]).map(k=>`<span>#${esc(k)}</span>`).join('')}</div>${/^https?:\/\//.test(d.url||'')?`<a class="open" href="${esc(d.url)}" target="_blank" rel="noopener">↗ 資料を開く</a>`:'<div class="note">リンク未登録</div>'}</div>`}
+function docCard(d){return `<div class="doc"><div class="m">${esc(libLbl(d.large))} ・ ${esc(libLbl(d.medium))}${d.date?' ・ 更新 '+esc(d.date):''}</div><div class="t">${esc(d.title)}</div>${d.desc?`<div class="d">${esc(d.desc)}</div>`:''}<div class="tags">${(d.tags||[]).map(k=>`<span>#${esc(k)}</span>`).join('')}</div>${/^https?:\/\//.test(d.url||'')?`<a class="open" href="${esc(d.url)}" target="_blank" rel="noopener">↗ 資料を開く</a>`:'<div class="note">リンク未登録</div>'}${S.admin&&d.row?`<a class="open" href="${sheetUrl('L',d.row)}" target="_blank" rel="noopener">✏️ アーカイブの行を編集</a>`:''}</div>`}
 function libToggle(kind,v){if(kind==='large'){S.libLarge=S.libLarge===v?'':v}else{const i=S.libTags.indexOf(v);if(i>=0)S.libTags.splice(i,1);else S.libTags.push(v)}renderLibDocs()}
 function renderLibDocs(){
   const all=libDocs();const q=(document.getElementById('lib-q').value||'').trim().toLowerCase();
@@ -526,5 +572,6 @@ function renderLib(){
   document.getElementById('vital-area').innerHTML=items.map(it=>`<div class="item"><div class="nm">${esc(it)}</div><div class="sub">${M.pewsMaster.filter(p=>p.item===it).map(p=>`${p.ageMin}〜${p.ageMax}歳: ${p.normalMin}〜${p.normalMax}`).join(' ／ ')}</div></div>`).join('')||'<div class="empty">データなし</div>';
 }
 </script>
+<script>if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('pocket-sw.js').catch(()=>{});</script>
 </body>
 </html>
