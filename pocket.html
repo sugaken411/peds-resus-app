@@ -353,7 +353,7 @@ function recalc(){
   document.getElementById('sum-rng').textContent=rng?`${fmt(W.lo,1)}〜${fmt(W.hi,1)}`:(has?'幅なし':'--');
   document.getElementById('sum-age').textContent=W.ageText?W.ageText.replace(/（.*?）/,''):'--';
   document.getElementById('sum-note').innerHTML=[has?esc(W.src)+(W.ht?` ／ 身長 ${fmt(W.ht,1)} cm（${W.htSrc}）`:''):'',...W.notes.map(esc)].filter(Boolean).join('<br>');
-  document.getElementById('sum-vitals').innerHTML=vitalsHtml(W.ageY);
+  document.getElementById('sum-vitals').innerHTML=vitalsHtml(W.ageY)+(S.mode==='peds'?`<a class="toolrow" href="scores.html?tool=jtasPeds${W.ageM>=0?'&ageM='+W.ageM:(W.ageY>=0?'&ageM='+W.ageY*12:'')}">小児JTAS簡易目安（年齢を引き継いで開く）</a>`:'');
   saveState();renderAll();
 }
 
