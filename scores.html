@@ -404,20 +404,41 @@ function head(title, sub, app){
 function srcLink(l){
   const t=String(l).replace(/<[^>]+>/g,'');const st='target="_blank" rel="noopener" style="margin-left:6px;white-space:nowrap"';
   const pm=t.match(/PMID:?\s*(\d{5,9})/i);
-  if(pm)return ` <a href="https://pubmed.ncbi.nlm.nih.gov/${pm[1]}/" ${st}>PubMed↗</a>`;
+  if(pm)return ` <a href="https://pubmed.ncbi.nlm.nih.gov/${pm[1]}/" ${st}>原著(PubMed)↗</a>`;
   const doi=t.match(/doi:?\s*(10\.\d{4,}\/[^\s;,]+)/i);
-  if(doi)return ` <a href="https://doi.org/${doi[1].replace(/\.$/,'')}" ${st}>DOI↗</a>`;
+  if(doi)return ` <a href="https://doi.org/${doi[1].replace(/\.$/,'')}" ${st}>原著(DOI)↗</a>`;
   if(!/(19|20)\d{2}/.test(t))return '';
   const seg=t.split(/\.\s+/);
   if(/^[A-Z][A-Za-z\-' ]+/.test(t)&&seg.length>1&&/[A-Za-z]{4}/.test(seg[1])){
     const q=(seg[0].split(/[ ,]/)[0]+' '+seg[1].replace(/[^\x20-\x7E]/g,' ')).trim();
-    return ` <a href="https://pubmed.ncbi.nlm.nih.gov/?term=${encodeURIComponent(q)}" ${st}>PubMed↗</a>`;
+    return ` <a href="https://pubmed.ncbi.nlm.nih.gov/?term=${encodeURIComponent(q)}" ${st}>原著(PubMed)↗</a>`;
   }
-  return ` <a href="https://www.google.com/search?q=${encodeURIComponent(t.slice(0,90))}" ${st}>検索↗</a>`;
+  return ` <a href="https://www.google.com/search?lr=lang_ja&q=${encodeURIComponent(t.slice(0,90))}" ${st}>日本語で検索↗</a>`;
 }
+// ツールごとの日本語の参照先（学会・ガイドライン）。出典は英文の原著でも、まず日本語の資料を開けるようにする
+const JA_REF = {
+  jaam:['日本救急医学会','https://www.jaam.jp/'], jrc:['JRC蘇生ガイドライン（日本蘇生協議会）','https://www.jrc-cpr.org/'],
+  jsicm:['日本集中治療医学会（J-SSCG）','https://www.jsicm.org/'], jast:['日本外傷学会（JATEC）','https://www.jast-hp.org/'],
+  burn:['日本熱傷学会','https://www.jsbi-burn.org/'], jsts:['日本脳卒中学会','https://www.jsts.gr.jp/'],
+  jcirc:['日本循環器学会（ガイドライン）','https://www.j-circ.or.jp/'], jrs:['日本呼吸器学会','https://www.jrs.or.jp/'],
+  jpeds:['日本小児科学会','https://www.jpeds.or.jp/'], jsog:['日本産科婦人科学会','https://www.jsog.or.jp/'],
+  joa:['日本整形外科学会','https://www.joa.or.jp/'], jsnhd:['日本新生児成育医学会','https://jsnhd.or.jp/'],
+};
+const TOOL_JA = { jcs:['jaam'], gcs:['jaam'], qsofa:['jsicm'], sofa:['jsicm'], sirs:['jsicm'], bishop:['jsog'], apgar:['jrc','jsnhd'],
+  silverman:['jsnhd'], neoVitals:['jrc','jsnhd'], westley:['jpeds'], kaup:['jpeds'], rohrer:['jpeds'], pedsVitals:['jrc','jpeds'],
+  jtasPeds:['jaam','jpeds'], jtas:['jaam'], pecarn:['jpeds','jast'], catch:['jpeds','jast'], chalice:['jpeds','jast'], pecarnAbd:['jpeds','jast'],
+  burn:['burn'], baxter:['burn'], cchr:['jast'], noc:['jast'], nexus:['jast'], ccr:['jast'], iss:['jast'],
+  ottawaSAH:['jsts'], fisher:['jsts'], huntHess:['jsts'], wfns:['jsts'], ottawaAnkle:['joa'], ottawaKnee:['joa'],
+  hollidaySegar:['jpeds'], tidalvol:['jsicm'], wellsdvt:['jcirc'], wellspe:['jcirc'], geneva:['jcirc'], perc:['jcirc'],
+  heart:['jcirc'], timi:['jcirc'], curb65:['jrs'] };
+function toolNameOf(id){for(const g of TOOLS)for(const i of g.items)if(i.id===id)return i.name;return ''}
 function sourceBox(lines){
   const el = document.createElement('div'); el.className='source-box';
-  el.innerHTML = '出典<br>' + lines.map(l=>'・'+l+srcLink(l)).join('<br>');
+  const st='target="_blank" rel="noopener"';
+  const nm=toolNameOf(current).replace(/[(（].*$/,'').trim();
+  const ja=(TOOL_JA[current]||[]).map(k=>`<a href="${JA_REF[k][1]}" ${st}>${JA_REF[k][0]}↗</a>`);
+  if(nm)ja.push(`<a href="https://www.jstage.jst.go.jp/result/global/-char/ja?globalSearchKey=${encodeURIComponent(nm)}" ${st}>J-STAGEで日本語文献を探す↗</a>`);
+  el.innerHTML = (ja.length?'日本語の参照先<br>・'+ja.join('<br>・')+'<br><br>':'') + '出典（原著）<br>' + lines.map(l=>'・'+l+srcLink(l)).join('<br>');
   return el;
 }
 
