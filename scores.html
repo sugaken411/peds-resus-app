@@ -213,6 +213,7 @@ const TOOLS = [
     {id:'kaup', name:'カウプ指数', app:'peds'},
     {id:'rohrer', name:'ローレル指数', app:'peds'},
     {id:'pedsVitals', name:'小児のバイタルサイン正常範囲', app:'peds'},
+    {id:'jtasPeds', name:'小児JTAS簡易目安(PAT+年齢別バイタル)', app:'peds'},
   ]},
   {group:'小児外傷(分岐ルール)', items:[
     {id:'pecarn', name:'PECARN 小児頭部外傷ルール', app:'both'},
@@ -407,7 +408,7 @@ function renderMain(){
     fisher: buildFisher, huntHess: buildHuntHess, wfns: buildWFNS, wellspe: buildWellsPE,
     geneva: buildGeneva, perc: buildPERC, heart: buildHEART, timi: buildTIMI,
     sirs: buildSIRS, curb65: buildCURB65,
-    iss: buildISS, jtas: buildJTAS,
+    iss: buildISS, jtas: buildJTAS, jtasPeds: buildJTASPeds,
   };
   builders[current](main);
 
@@ -2024,6 +2025,177 @@ function buildJTAS(main){
     '日本救急医学会・日本救急看護学会 監修. JTAS緊急度判定支援システム 2017年版(公式ガイドブック・eラーニングは同学会サイトを参照)。',
     'Bullard MJ, et al. Revisions to the Canadian Emergency Department Triage and Acuity Scale (CTAS). CJEM. 2008/2017 — First Look・主訴・修飾因子という判定の枠組み自体は本文献等で一般公開されている。',
     '本ツールは代表的な主訴25種の一般的な赤旗所見を用いた学習用トレーナーであり、正式なJTAS(約170主訴のアルゴリズム)そのものではない。実際のトリアージ運用・資格取得には公式研修が必要。',
+  ]));
+}
+
+const JTAS_PEDS_COMPLAINTS = {
+  '痙攣':{baseline:3, flags:[{label:'現在も痙攣が持続している(けいれん重積の可能性)',level:1},{label:'痙攣後に意識が戻らない・片麻痺',level:2},{label:'初回の痙攣、または生後6か月未満',level:2},{label:'発熱に伴う単純型で、すでに覚醒し普段通り',level:4}]},
+  '呼吸困難・喘鳴':{baseline:3, flags:[{label:'会話・啼泣ができない、チアノーゼ、無呼吸',level:1},{label:'陥没呼吸・呻吟・シーソー呼吸、安静時の吸気性喘鳴',level:2},{label:'異物誤嚥のエピソード',level:2},{label:'軽度の喘鳴のみで哺乳・会話は可能',level:4}]},
+  '発熱':{baseline:4, flags:[{label:'生後3か月未満で38.0℃以上',level:2},{label:'ぐったり・易刺激性・末梢冷感(toxic appearance)',level:2},{label:'点状出血・紫斑を伴う',level:2},{label:'免疫不全・化学療法中・中心静脈カテーテル留置',level:2},{label:'3〜36か月で38.5℃以上',level:3}]},
+  '嘔吐・下痢':{baseline:4, flags:[{label:'高度脱水(傾眠・CRT>3秒・尿が出ない)',level:2},{label:'胆汁性(緑色)嘔吐、または血便',level:2},{label:'中等度脱水(口腔乾燥・涙が出ない・尿量減少)',level:3},{label:'頭部打撲後の嘔吐',level:3}]},
+  '頭部外傷':{baseline:4, flags:[{label:'意識障害(GCS≦13)・痙攣・神経学的異常',level:2},{label:'高エネルギー外傷、または虐待の疑い',level:2},{label:'繰り返す嘔吐、2歳未満で大きな頭皮血腫',level:3},{label:'一時的な意識消失・受傷時の記憶がない',level:3}]},
+  'アレルギー反応':{baseline:4, flags:[{label:'喘鳴・嗄声・ショック徴候(アナフィラキシー)',level:1},{label:'2臓器以上の症状(皮膚+消化器・呼吸器など)',level:2},{label:'顔面・口唇の腫脹',level:3},{label:'局所の蕁麻疹のみ',level:5}]},
+  '誤飲・中毒':{baseline:3, flags:[{label:'意識障害・呼吸障害を伴う',level:1},{label:'ボタン電池・複数の磁石の誤飲',level:2},{label:'少量でも危険な薬剤(血糖降下薬・Ca拮抗薬・三環系抗うつ薬など)',level:2},{label:'無症状で毒性の低い物質',level:4}]},
+  '腹痛':{baseline:4, flags:[{label:'ショック徴候・腹膜刺激症状',level:2},{label:'間欠的啼泣+血便(腸重積の疑い)',level:2},{label:'男児の陰嚢痛・精巣痛(精巣捻転の疑い)',level:2},{label:'右下腹部痛・歩くと響く',level:3}]},
+  '泣き止まない乳児':{baseline:3, flags:[{label:'哺乳不良・ぐったり・不機嫌が持続',level:2},{label:'説明のつかない外傷・あざ(虐待の疑い)',level:2},{label:'あやすと泣き止み、哺乳可能',level:4}]},
+  '外傷(四肢・体幹)':{baseline:4, flags:[{label:'多発外傷・高エネルギー外傷',level:1},{label:'変形・神経血管障害を伴う骨折',level:2},{label:'受傷機転と矛盾する外傷(虐待の疑い)',level:2},{label:'荷重不能・明らかな腫脹',level:3}]},
+};
+
+function jtasPedsNorm(ageM){
+  // PALS 2020 の正常範囲(覚醒時)。ageM: 月齢
+  const hr = ageM<3?[100,205]:ageM<24?[100,180]:ageM<120?[60,140]:[60,100];
+  const rr = ageM<12?[30,53]:ageM<36?[22,37]:ageM<72?[20,28]:ageM<144?[18,25]:[12,20];
+  const sbpLow = ageM<1?60:ageM<12?70:ageM<120?70+2*Math.floor(ageM/12):90;
+  return {hr, rr, sbpLow};
+}
+
+function buildJTASPeds(main){
+  main.appendChild(head('小児JTAS簡易目安(PAT+年齢別バイタル)', '小児評価トライアングル(PAT)→主訴→年齢別バイタル・修飾因子で緊急度を推定する学習用ツール', 'peds'));
+  main.appendChild((()=>{const p=document.createElement('div');p.className='small-note';p.style.marginBottom='4px';p.innerHTML='<b>重要な注意:</b> 正式なJTASの小児版は日本救急医学会・日本救急看護学会が監修する公式システム(研修必須)です。本ツールは公開文献(PaedsCTAS・PALS)の枠組みを模した<b>学習・目安用</b>で、代表的な小児の主訴10種の赤旗所見を抜粋したものです。正式なJTAS判定の代替にはなりません。';return p;})());
+
+  const qs = new URLSearchParams(location.search);
+  const lbl = t=>{const h=document.createElement('div');h.className='flabel';h.style.margin='16px 0 4px';h.textContent=t;return h;};
+
+  main.appendChild(lbl('① 年齢'));
+  const ageCard = document.createElement('div'); ageCard.className='card';
+  ageCard.innerHTML = `<div class="two-col">
+    <div class="field"><label class="flabel">年齢(歳)</label><input type="number" id="jpAgeY" min="0" max="18" step="1" inputmode="numeric"></div>
+    <div class="field"><label class="flabel">+ 月</label><input type="number" id="jpAgeMo" min="0" max="11" step="1" inputmode="numeric"></div>
+  </div><div class="fhint" id="jpNorm"></div>`;
+  main.appendChild(ageCard);
+  const qAge = parseFloat(qs.get('ageM'));
+  if(isFinite(qAge) && qAge>=0){ ageCard.querySelector('#jpAgeY').value = Math.floor(qAge/12); ageCard.querySelector('#jpAgeMo').value = Math.round(qAge%12); }
+
+  main.appendChild(lbl('② 第一印象:小児評価トライアングル(PAT)'));
+  const patItems = [
+    {label:'外観(Appearance)の異常', hint:'筋緊張低下・反応が乏しい・視線が合わない・あやしても泣き止まない・弱い啼泣', value:0},
+    {label:'呼吸状態(Work of breathing)の異常', hint:'陥没呼吸・鼻翼呼吸・呻吟・異常な呼吸音・頭部の上下動', value:0},
+    {label:'皮膚の循環(Circulation to skin)の異常', hint:'蒼白・網状皮斑・チアノーゼ', value:0},
+  ];
+  const patCard = checklistCard(patItems, ()=>update());
+  patCard.querySelectorAll('.pt').forEach(el=>el.textContent='');
+  main.appendChild(patCard);
+
+  main.appendChild(lbl('③ 主訴(任意)'));
+  const complaintCard = document.createElement('div'); complaintCard.className='card';
+  complaintCard.innerHTML = `<div class="field"><select id="jpComplaint">
+    <option value="">選択しない</option>
+    ${Object.keys(JTAS_PEDS_COMPLAINTS).map(c=>`<option value="${c}">${c}</option>`).join('')}
+  </select></div>`;
+  main.appendChild(complaintCard);
+  const flagsWrap = document.createElement('div'); main.appendChild(flagsWrap);
+  let flagsCard = null;
+
+  main.appendChild(lbl('④ バイタルサイン(わかるものだけ)'));
+  const vCard = document.createElement('div'); vCard.className='card';
+  vCard.innerHTML = `<div class="two-col">
+    <div class="field"><label class="flabel">心拍数(/分)</label><input type="number" id="jpHR" inputmode="numeric"></div>
+    <div class="field"><label class="flabel">呼吸数(/分)</label><input type="number" id="jpRR" inputmode="numeric"></div>
+  </div><div class="two-col">
+    <div class="field"><label class="flabel">収縮期血圧(mmHg)</label><input type="number" id="jpSBP" inputmode="numeric"></div>
+    <div class="field"><label class="flabel">SpO2(%)</label><input type="number" id="jpSpO2" inputmode="numeric"></div>
+  </div><div class="two-col">
+    <div class="field"><label class="flabel">体温(℃)</label><input type="number" id="jpBT" step="0.1" inputmode="decimal"></div>
+    <div class="field"><label class="flabel">CRT(秒)</label><input type="number" id="jpCRT" step="0.5" inputmode="decimal"></div>
+  </div>`;
+  main.appendChild(vCard);
+
+  main.appendChild(lbl('⑤ 修飾因子'));
+  const fields = [
+    {label:'呼吸窮迫', options:[{label:'なし',value:5},{label:'軽度(多呼吸のみ)',value:3},{label:'中等度(陥没呼吸・鼻翼呼吸)',value:2},{label:'高度(呻吟・チアノーゼ・無呼吸)',value:1}]},
+    {label:'意識(年齢に応じたGCS/AVPU)', options:[{label:'清明・普段通り',value:5},{label:'GCS 14 / 不機嫌・易刺激性',value:3},{label:'GCS 10〜13 / 声に反応(V)',value:2},{label:'GCS 3〜9 / 痛みに反応・無反応(P・U)',value:1}]},
+    {label:'脱水', options:[{label:'なし',value:5},{label:'軽度(体重の3〜5%)',value:4},{label:'中等度(6〜9%:口腔乾燥・涙が出ない)',value:3},{label:'高度(10%以上:傾眠・CRT延長)',value:2}]},
+    {label:'疼痛(年齢に応じたスケール:FLACC/フェイススケール/NRS)', options:[{label:'0(なし)',value:5},{label:'1〜3(軽度)',value:4},{label:'4〜7(中等度)',value:3},{label:'8〜10(高度)',value:2}]},
+  ];
+  const card = selectSumCard(fields, ()=>update());
+  main.appendChild(card);
+
+  const levelInfo = {
+    1:{label:'レベル1:蘇生', sub:'即時対応', level:'bad'},
+    2:{label:'レベル2:緊急', sub:'目安15分以内', level:'bad'},
+    3:{label:'レベル3:準緊急', sub:'目安30分以内', level:'warn'},
+    4:{label:'レベル4:低緊急', sub:'目安60分以内', level:'warn'},
+    5:{label:'レベル5:非緊急', sub:'目安120分以内', level:'good'},
+  };
+  const res = resultBox('—','最も緊急度の高い項目を採用','','good');
+  main.appendChild(res);
+  const noteEl = document.createElement('div'); noteEl.className='small-note'; main.appendChild(noteEl);
+
+  const num = id=>{const v=parseFloat(vCard.querySelector('#'+id).value);return isFinite(v)?v:null;};
+  function update(){
+    const y = parseFloat(ageCard.querySelector('#jpAgeY').value), mo = parseFloat(ageCard.querySelector('#jpAgeMo').value);
+    const hasAge = isFinite(y)||isFinite(mo);
+    const ageM = (isFinite(y)?y*12:0)+(isFinite(mo)?mo:0);
+    const n = hasAge ? jtasPedsNorm(ageM) : null;
+    ageCard.querySelector('#jpNorm').innerHTML = n
+      ? `この年齢の目安:心拍 ${n.hr[0]}〜${n.hr[1]} / 呼吸 ${n.rr[0]}〜${n.rr[1]} / 低血圧 収縮期&lt;${n.sbpLow}mmHg(PALS)`
+      : '年齢を入れると年齢別のバイタル基準で判定します。';
+    let worst = 5; const notes = [];
+    const set = (lv, why)=>{ if(lv<worst) worst=lv; notes.push(`Lv.${lv}:${why}`); };
+
+    const pat = patCard.getChecked(); const patN = pat.filter(Boolean).length;
+    if(patN>=2) set(1,'PAT 2項目以上の異常');
+    else if(patN===1) set(2,'PAT 1項目の異常');
+
+    const c = complaintCard.querySelector('#jpComplaint').value;
+    if(c){
+      const def = JTAS_PEDS_COMPLAINTS[c];
+      const lv = Math.min(def.baseline, ...(flagsCard?flagsCard.getChecked().map((x,i)=>x?def.flags[i].level:99):[99]));
+      set(lv, `主訴「${c}」`);
+    }
+
+    const hr=num('jpHR'), rr=num('jpRR'), sbp=num('jpSBP'), sp=num('jpSpO2'), bt=num('jpBT'), crt=num('jpCRT');
+    const shock = (crt!=null&&crt>3) || pat[2];
+    if(sbp!=null && n && sbp<n.sbpLow) set(shock?1:2, `低血圧(<${n.sbpLow})`);
+    if(hr!=null && n){
+      if(hr<60 && ageM<120) set(1,'徐脈<60(小児では心停止切迫のサイン)');
+      else if(hr>n.hr[1]+20 || hr<n.hr[0]-20) set(2,'心拍数が正常範囲から大きく逸脱');
+      else if(hr>n.hr[1] || hr<n.hr[0]) set(3,'心拍数が年齢の正常範囲外');
+    }
+    if(rr!=null && n){
+      if(rr<=8 && ageM<144) set(1,'呼吸数の著明な低下(呼吸停止切迫)');
+      else if(rr>n.rr[1]+10 || rr<n.rr[0]-5) set(2,'呼吸数が正常範囲から大きく逸脱');
+      else if(rr>n.rr[1] || rr<n.rr[0]) set(3,'呼吸数が年齢の正常範囲外');
+    }
+    if(sp!=null){ if(sp<90) set(1,'SpO2<90%'); else if(sp<92) set(2,'SpO2 90〜91%'); else if(sp<95) set(3,'SpO2 92〜94%'); }
+    if(crt!=null && crt>3) set(2,'CRT>3秒');
+    if(bt!=null && hasAge){
+      if(ageM<3 && bt>=38.0) set(2,'生後3か月未満の発熱');
+      else if(ageM<36 && bt>=38.5) set(3,'3〜36か月の38.5℃以上');
+      if(bt<35) set(2,'低体温');
+    }
+    const fv = card.getValues();
+    fields.forEach((f,i)=>{ if(fv[i]<5) set(fv[i], f.label.replace(/\(.*$/,'')); });
+
+    const info = levelInfo[worst];
+    res.className='result '+levelClass(info.level);
+    res.querySelector('.score').textContent = 'Lv.'+worst;
+    res.querySelector('.verdict').textContent = info.label+'('+info.sub+')';
+    noteEl.textContent = notes.length ? '根拠: '+notes.sort().join(' / ') : '異常の入力なし';
+  }
+
+  complaintCard.querySelector('#jpComplaint').addEventListener('change', ()=>{
+    flagsWrap.innerHTML=''; flagsCard=null;
+    const c = complaintCard.querySelector('#jpComplaint').value;
+    if(c){
+      const def = JTAS_PEDS_COMPLAINTS[c];
+      flagsCard = checklistCard(def.flags.map(f=>({label:f.label,value:f.level})), update);
+      flagsCard.querySelectorAll('.pt').forEach((el,i)=>el.textContent='Lv.'+def.flags[i].level);
+      const nt=document.createElement('div');nt.className='small-note';nt.style.marginBottom='6px';
+      nt.textContent=`該当する所見をチェック(該当なしなら目安レベル${def.baseline})`;
+      flagsWrap.appendChild(nt); flagsWrap.appendChild(flagsCard);
+    }
+    update();
+  });
+  ageCard.querySelectorAll('input').forEach(i=>i.addEventListener('input', update));
+  vCard.querySelectorAll('input').forEach(i=>i.addEventListener('input', update));
+  update();
+
+  main.appendChild(sourceBox([
+    '日本救急医学会・日本救急看護学会 監修. JTAS緊急度判定支援システム 2017年版(小児版を含む。正式運用は公式研修が必要)。',
+    'Warren DW, et al. Revisions to the Canadian Triage and Acuity Scale paediatric guidelines (PaedsCTAS). CJEM. 2008;10(3):224-243.',
+    'Dieckmann RA, et al. The Pediatric Assessment Triangle. Pediatr Emerg Care. 2010;26(4):312-315.',
+    'American Heart Association. PALS Provider Manual 2020(年齢別の心拍数・呼吸数・低血圧の基準)。',
   ]));
 }
 
