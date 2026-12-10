@@ -769,7 +769,7 @@ function getAdultData() {
         minW: parseFloat(safeGet(r, hm, '対象体重_下限(kg)')) || 0, maxW: parseFloat(safeGet(r, hm, '対象体重_上限(kg)')) || 9999,
         size: String(safeGet(r, hm, 'サイズ・規格')).trim(),
         items: String(safeGet(r, hm, '含まれる項目名(セット用・読点区切り)')).split(/[、,]/).map(function (s) { return s.trim(); }).filter(String),
-        note: String(safeGet(r, hm, '備考')).trim(), source: String(safeGet(r, hm, '出典')).trim(), refs: readDrugRefs(r, hm), approved: flags.approved, stocked: flags.stocked
+        note: String(safeGet(r, hm, '備考')).trim(), source: String(safeGet(r, hm, '出典')).trim(), refs: readDrugRefs(r, hm), row: i + 1, approved: flags.approved, stocked: flags.stocked
       });
     }
   } catch (e) { /* 成人データが読めなくても小児の動作は止めない */ }
@@ -798,7 +798,7 @@ function getLibraryData() {
       var pub = String(safeGet(r, hm, 'ポケット公開(◯)')).trim(); if (['◯', '○', '〇', 'O', 'o'].indexOf(pub) === -1) continue;
       var st = String(safeGet(r, hm, '公開ステータス')).trim() || '共有中';
       if (st === '非公開' || st === '要確認') continue;
-      out.push({ id: String(safeGet(r, hm, 'ID')).trim(), title: title, url: String(safeGet(r, hm, 'ドライブURL')).trim(), large: String(safeGet(r, hm, '【種類】（大分類）')).trim() || '未分類',
+      out.push({ id: String(safeGet(r, hm, 'ID')).trim(), row: i + 1, title: title, url: String(safeGet(r, hm, 'ドライブURL')).trim(), large: String(safeGet(r, hm, '【種類】（大分類）')).trim() || '未分類',
         medium: String(safeGet(r, hm, '【対象領域】（中分類）')).trim() || '全般', tags: String(safeGet(r, hm, '検索用キーワード（タグ）')).split(/[,，、\s]+/).filter(String),
         desc: String(safeGet(r, hm, '概要・特記事項')).trim(), date: String(safeGet(r, hm, '更新日')).trim(), target: String(safeGet(r, hm, '対象(小児/成人/共通)')).trim() || '共通' });
     }
@@ -884,7 +884,7 @@ function getMasterData() {
         if (hm.hasOwnProperty('商品名(代表)') && r[hm['商品名(代表)']]) {
           var productDose = (parseFloat(safeGet(r, hm, '製品用量')) || 1) * (String(safeGet(r, hm, '製品単位')).trim().toLowerCase() === 'g' ? 1000 : 1);
           var flagsSingle = readStockFlags(r, hm);
-          data.drugs.push({ type: "単発薬", category: String(safeGet(r, hm, '区分')), btnName: String(safeGet(r, hm, '表示名') || safeGet(r, hm, '商品名(代表)')).trim(), name: String(safeGet(r, hm, '商品名(代表)')).trim(), spec: safeGet(r, hm, '製品用量') + safeGet(r, hm, '製品単位'), comp: String(safeGet(r, hm, '組成・希釈方法')).trim(), stdDose: parseFloat(safeGet(r, hm, '標準投与量')) || 0, unit: String(safeGet(r, hm, '投与量単位')), concMg: productDose, concVol: parseFloat(safeGet(r, hm, '製品容量(mL)')) || 1, maxDose: parseFloat(safeGet(r, hm, '最大投与量(上限)')) || 9999, note: String(safeGet(r, hm, '備考')), refs: readDrugRefs(r, hm), approved: flagsSingle.approved, stocked: flagsSingle.stocked });
+          data.drugs.push({ type: "単発薬", category: String(safeGet(r, hm, '区分')), btnName: String(safeGet(r, hm, '表示名') || safeGet(r, hm, '商品名(代表)')).trim(), name: String(safeGet(r, hm, '商品名(代表)')).trim(), spec: safeGet(r, hm, '製品用量') + safeGet(r, hm, '製品単位'), comp: String(safeGet(r, hm, '組成・希釈方法')).trim(), stdDose: parseFloat(safeGet(r, hm, '標準投与量')) || 0, unit: String(safeGet(r, hm, '投与量単位')), concMg: productDose, concVol: parseFloat(safeGet(r, hm, '製品容量(mL)')) || 1, maxDose: parseFloat(safeGet(r, hm, '最大投与量(上限)')) || 9999, note: String(safeGet(r, hm, '備考')), refs: readDrugRefs(r, hm), row: i + 1, approved: flagsSingle.approved, stocked: flagsSingle.stocked });
         }
       }
     }
@@ -899,7 +899,7 @@ function getMasterData() {
           var productDoseC = (parseFloat(safeGet(r, hmC, '原液薬量')) || 1) * (String(safeGet(r, hmC, '薬量単位')).trim().toLowerCase() === 'g' ? 1000 : 1);
           var steps = []; for (var j = 1; j <= 10; j++) { var stepKey = 'Step' + j; if (hmC.hasOwnProperty(stepKey) && r[hmC[stepKey]] !== "") steps.push(parseFloat(r[hmC[stepKey]])); }
           var flagsCont = readStockFlags(r, hmC);
-          data.drugs.push({ type: "持続薬", category: String(safeGet(r, hmC, '区分')), btnName: String(safeGet(r, hmC, '表示名') || safeGet(r, hmC, '商品名(代表)')).trim(), name: String(safeGet(r, hmC, '商品名(代表)')).trim(), comp: String(safeGet(r, hmC, '組成・希釈（表示用）')).trim(), stdDose: 0, unit: String(safeGet(r, hmC, '処方単位') || 'γ'), concMg: productDoseC, concVol: parseFloat(safeGet(r, hmC, '総液量')) || 1, maxDose: 9999, note: String(safeGet(r, hmC, '備考')), steps: steps, refs: readDrugRefs(r, hmC), approved: flagsCont.approved, stocked: flagsCont.stocked });
+          data.drugs.push({ type: "持続薬", category: String(safeGet(r, hmC, '区分')), btnName: String(safeGet(r, hmC, '表示名') || safeGet(r, hmC, '商品名(代表)')).trim(), name: String(safeGet(r, hmC, '商品名(代表)')).trim(), comp: String(safeGet(r, hmC, '組成・希釈（表示用）')).trim(), stdDose: 0, unit: String(safeGet(r, hmC, '処方単位') || 'γ'), concMg: productDoseC, concVol: parseFloat(safeGet(r, hmC, '総液量')) || 1, maxDose: 9999, note: String(safeGet(r, hmC, '備考')), steps: steps, refs: readDrugRefs(r, hmC), row: i + 1, approved: flagsCont.approved, stocked: flagsCont.stocked });
         }
       }
     }
@@ -917,7 +917,7 @@ function getMasterData() {
           // 身長・年齢は「体重で選んだサイズが年齢・身長的に妥当か」の
           // クロスチェック用の補助情報としてフロント側に渡す。
           var flagsEq = readStockFlags(r, hmE);
-          data.equipment.push({ category: String(safeGet(r, hmE, '区分(ABCDE)')), name: String(safeGet(r, hmE, '大項目')).trim(), size: String(safeGet(r, hmE, 'サイズ・規格')) + (safeGet(r, hmE, '単位') ? ' ' + safeGet(r, hmE, '単位') : ''), minW: parseFloat(safeGet(r, hmE, '対象体重_下限(kg)')) || 0, maxW: parseFloat(safeGet(r, hmE, '対象体重_上限(kg)')) || 9999, minH: parseFloat(safeGet(r, hmE, '対象身長_下限(cm)')) || 0, maxH: parseFloat(safeGet(r, hmE, '対象身長_上限(cm)')) || 9999, minAge: parseFloat(safeGet(r, hmE, '対象年齢_下限(歳)')) || 0, maxAge: parseFloat(safeGet(r, hmE, '対象年齢_上限(歳)')) || 999, note: String(safeGet(r, hmE, '備考')), refs: readDrugRefs(r, hmE), approved: flagsEq.approved, stocked: flagsEq.stocked });
+          data.equipment.push({ category: String(safeGet(r, hmE, '区分(ABCDE)')), name: String(safeGet(r, hmE, '大項目')).trim(), size: String(safeGet(r, hmE, 'サイズ・規格')) + (safeGet(r, hmE, '単位') ? ' ' + safeGet(r, hmE, '単位') : ''), minW: parseFloat(safeGet(r, hmE, '対象体重_下限(kg)')) || 0, maxW: parseFloat(safeGet(r, hmE, '対象体重_上限(kg)')) || 9999, minH: parseFloat(safeGet(r, hmE, '対象身長_下限(cm)')) || 0, maxH: parseFloat(safeGet(r, hmE, '対象身長_上限(cm)')) || 9999, minAge: parseFloat(safeGet(r, hmE, '対象年齢_下限(歳)')) || 0, maxAge: parseFloat(safeGet(r, hmE, '対象年齢_上限(歳)')) || 999, note: String(safeGet(r, hmE, '備考')), refs: readDrugRefs(r, hmE), row: i + 1, approved: flagsEq.approved, stocked: flagsEq.stocked });
         }
       }
     }

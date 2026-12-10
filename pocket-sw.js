@@ -1,7 +1,7 @@
 // ポケット支援ツールのオフライン用 Service Worker。
 // 画面とJSを端末に保存し、通信できないときは保存分で開く（マスタは pocket.html が localStorage に保存）。
 // 画面やJSを更新したら VERSION を上げる。
-const VERSION = 'pocket-v1';
+const VERSION = 'pocket-v2';
 const FILES = ['pocket.html', 'scores.html', 'js/drugcalc.js', 'js/scores-index.js'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
