@@ -78,6 +78,10 @@ details.acc>summary .cnt{font-weight:400;font-size:.75rem;color:var(--sub)}
 .badge.no{background:var(--red-soft);color:var(--red)}
 .badge.warn{background:var(--amber-soft);color:var(--amber)}
 .badge.kind{background:#eee;color:#555}
+.item .fx{grid-column:1/-1;font-size:.7rem;color:var(--sub);font-variant-numeric:tabular-nums;line-height:1.5}
+.item .fx .badge{margin-left:0;margin-right:4px}
+.badge.info{background:#e8f0fb;color:#0a64c8}
+.why .bn{display:block;margin-top:4px;color:#555}
 table.steps{width:100%;border-collapse:collapse;font-size:.78rem;grid-column:1/-1;margin-top:4px}
 table.steps th,table.steps td{border:.5px solid var(--line);padding:4px 3px;text-align:center}
 table.steps th{background:#f6f6f8;font-weight:600}
@@ -369,6 +373,40 @@ function rangeVal(fn,unit,dp){ // mid値 + 幅
   return `${fmt(m,dp)} ${unit}${small}`;
 }
 
+// ---------- 計算式と根拠区分（シートの「用量の根拠区分」「サイズの根拠区分」「根拠/出典」列） ----------
+// 根拠区分は「・」区切り。添付文書・ガイドライン・メーカー資料に記載のあるものは目立たせず、
+// 記載がない・医師の判断が要るものだけをバッジで出す（用量未設定は「個別に確認」と出るのでバッジなし）。
+// URLは英数字の部分だけをリンクにする（直後の「。」などの日本語をURLに含めない）。
+const BASIS_FLAG={'医師判断（適宜増減）':['医師判断','warn'],'上限記載なし':['上限の記載なし','warn'],'小児用量記載なし':['小児用量の記載なし','warn'],'適応外':['適応外','no'],'施設設定（根拠資料なし）':['施設設定・資料なし','warn'],'目安（計算式）':['計算式の目安','kind']};
+function basisBadges(b){return String(b||'').split('・').map(x=>x.trim()).filter(x=>BASIS_FLAG[x]).map(x=>`<span class="badge ${BASIS_FLAG[x][1]}">${BASIS_FLAG[x][0]}</span>`).join('')}
+function basisNoteHtml(d){
+  if(!d.basis&&!d.basisNote)return '';
+  const t=esc(d.basisNote||'').replace(/https?:\/\/[A-Za-z0-9\-._~:\/?#\[\]@!$&;=%+,*]+/g,u=>`<a href="${u}" onclick="event.stopPropagation()" target="_blank" rel="noopener">🔗資料</a>`);
+  return `<span class="bn">根拠: ${esc(d.basis||'-')}${t?'<br>'+t:''}</span>`;
+}
+// 単発薬：「0.01mg/kg × 10kg = 0.1mg ÷ 1mg/mL = 0.1mL」の形
+function singleFormula(d,c,w){
+  if(!c)return '';const u=esc(c.doseUnit);let f='';
+  if(c.perKg){const raw=d.stdDose*w;f=`${fmt(d.stdDose,4)} ${esc(d.unit)} × ${fmt(w,1)}kg = ${fmt(raw,3)} ${u}`;
+    if(c.capped)f+=` → 上限 ${fmt(d.maxDose,3)} ${u}`;}
+  else f=`${fmt(d.stdDose,4)} ${u}（体重によらない量）`;
+  if(c.mL!=null&&c.mL>0&&!/^mL/i.test(String(d.unit||'').trim()))f+=` ÷ ${fmt(c.dose/c.mL,4)} ${u}/mL = ${fmt(c.mL,mlDp(c.mL))} mL`; // 濃度は投与量と同じ単位にそろえて出す
+  if(!c.capped&&c.perKg)f+=d.maxDose<9999?`（上限 ${fmt(d.maxDose,3)} ${u}）`:'（上限の設定なし）';
+  return f;
+}
+// 持続薬：「1γ × 10kg × 60分 = 600μg/h ÷ 300μg/mL = 2mL/h」の形
+// 液量の小数桁：0.1mL未満は3桁、0.01mL未満は4桁（2桁だと「0 mL」と出てしまうため）
+function mlDp(v){return v<0.01?4:v<0.1?3:2}
+const MASS_F={ng:1e-6,'μg':1e-3,mg:1,g:1000};
+function contFormula(d,s,w){
+  const u=String(d.unit||'').replace(/µ/g,'μ');const perMin=/min/.test(u)||u.trim()==='γ';const perKg=/kg/.test(u)||u.trim()==='γ';
+  const r=contRate(d,s,w);if(r==null)return '';
+  const hu=DrugCalc.head(u),au=DrugCalc.contAmountUnit(d);let k=1;
+  if(hu!==au){if(MASS_F[hu]&&MASS_F[au])k=MASS_F[au]/MASS_F[hu];else return '';}
+  const perH=s*(perKg?w:1)*(perMin?60:1),conc=d.concMg/d.concVol*k;
+  return `${fmt(s,3)} ${esc(d.unit)}${perKg?` × ${fmt(w,1)}kg`:''}${perMin?' × 60分':''} = ${fmt(perH,3)} ${esc(hu)}/h ÷ ${fmt(conc,3)} ${esc(hu)}/mL = ${fmt(r,2)} mL/h`;
+}
+
 // ---------- データの出どころ（どのデータをどのシートから読んでいるか）と編集リンク ----------
 const SHEETS={
   S:{book:'160S4CczYtCWirfeeJ7cxXgQxvAoknAgeBzF5UTDL0jc',gid:2145729459,name:'小児マスタ「マスタ＿薬品単発」'},
@@ -415,12 +453,13 @@ function refsHtml(d,isEq){
 function drugItem(d){
   if(d.type==='持続薬')return contItem(d);
   const c=calcSingle(d,W.mid);let val='';let sub=[];
-  if(c){val=c.mL!=null?rangeVal(w=>{const z=calcSingle(d,w);return z&&z.mL},'mL',2):rangeVal(w=>{const z=calcSingle(d,w);return z&&z.dose},c.doseUnit,2);
+  if(c){val=c.mL!=null?rangeVal(w=>{const z=calcSingle(d,w);return z&&z.mL},'mL',mlDp(c.mL)):rangeVal(w=>{const z=calcSingle(d,w);return z&&z.dose},c.doseUnit,2);
     sub.push(`${fmt(c.dose,3)} ${esc(c.doseUnit)}${c.capped?' <span class="danger">（上限）</span>':''}${c.mL!=null&&c.mL<0.1?' <span class="danger">微量：希釈して使用</span>':''}`);if(c.conc)sub.push(esc(c.conc));}
   else val=`<small>${W.mid>0?'個別に確認':'体重を入力'}</small>`;
   sub.push(esc(d.comp||''));
-  const why=`標準 ${esc(d.stdDose||'-')} ${esc(d.unit||'')} ／ 上限 ${d.maxDose<9999?esc(d.maxDose):'-'} ／ 製剤 ${esc(d.spec||'')} ${esc(d.concVol||'')}mL${d.note?'<br>'+esc(d.note):''}${refsHtml(d)}`;
-  return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(d.btnName||d.name)}${badges(d)}</div><div class="val">${val}</div><div class="sub">${sub.filter(Boolean).join(' ・ ')}</div><div class="why">${why}</div></div>`;
+  const fx=(c?singleFormula(d,c,W.mid):'');const bb=basisBadges(d.basis);
+  const why=`標準 ${esc(d.stdDose||'-')} ${esc(d.unit||'')} ／ 上限 ${d.maxDose<9999?esc(d.maxDose):'-'} ／ 製剤 ${esc(d.spec||'')} ${esc(d.concVol||'')}mL${d.note?'<br>'+esc(d.note):''}${basisNoteHtml(d)}${refsHtml(d)}`;
+  return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(d.btnName||d.name)}${badges(d)}</div><div class="val">${val}</div><div class="sub">${sub.filter(Boolean).join(' ・ ')}</div>${fx||bb?`<div class="fx">${bb}${fx?'計算式 '+fx:''}</div>`:''}<div class="why">${why}</div></div>`;
 }
 function contItem(d){
   const steps=(d.steps||[]).filter(s=>isFinite(s));let tbl='';
@@ -432,7 +471,8 @@ function contItem(d){
   }
   const s0=steps[0]!=null?steps[0]:1;const c1=contRate(d,s0,W.mid);
   const val=c1!=null?`<small>${fmt(s0,3)} ${esc(d.unit)} で</small>${fmt(c1,2)} mL/h`:`<small>${/kg|γ/.test(d.unit)&&!(W.mid>0)?'体重を入力':'組成を確認'}</small>`;
-  return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(d.btnName||d.name)}${badges(d)}</div><div class="val">${val}</div><div class="sub">${esc(d.comp||'')}${DrugCalc.contConcText(d)?' ・ '+esc(DrugCalc.contConcText(d)):''}</div>${tbl}<div class="why">${esc(d.note||'')}${refsHtml(d)}</div></div>`;
+  const fx=c1!=null?contFormula(d,s0,W.mid):'';const bb=basisBadges(d.basis);
+  return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(d.btnName||d.name)}${badges(d)}</div><div class="val">${val}</div><div class="sub">${esc(d.comp||'')}${DrugCalc.contConcText(d)?' ・ '+esc(DrugCalc.contConcText(d)):''}</div>${fx||bb?`<div class="fx">${bb}${fx?'計算式 '+fx:''}</div>`:''}${tbl}<div class="why">${esc(d.note||'')}${basisNoteHtml(d)}${refsHtml(d)}</div></div>`;
 }
 
 // ---------- 物品（体重の幅に重なるサイズをすべて出す） ----------
@@ -445,10 +485,11 @@ function equipItem(gr){
   const mainRows=fits.filter(e=>W.mid>=e.minW&&W.mid<=e.maxW);
   const sizes=(W.mid>0?fits:gr.rows).map(e=>`<span class="size ${mainRows.includes(e)?'main':''}">${esc(e.size)}</span>`).join('');
   const ref=mainRows[0]||fits[0];const cc=ref?crossCheck(ref):[];
-  const why=gr.rows.map(e=>`${esc(e.size)}${(e.minW>0||e.maxW<999)?`: ${e.minW}〜${e.maxW<999?e.maxW:''}kg`:''}${e.note?' ／ '+esc(e.note):''}`).join('<br>');
+  const why=gr.rows.map(e=>`${esc(e.size)}${(e.minW>0||e.maxW<999)?`: ${e.minW}〜${e.maxW<999?e.maxW:''}kg`:''}${e.note?' ／ '+esc(e.note):''}${e.basis?` ［${esc(e.basis)}］`:''}`).join('<br>')+(ref?basisNoteHtml({basis:'標準体重のサイズ（'+(ref.size||'')+'）は '+(ref.basis||'-'),basisNote:ref.basisNote}):'');
+  const bb=ref?basisBadges(ref.basis):'';
   const st=fits.find(e=>e.approved===false||e.stocked===false);
   return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(gr.name)}${st?badges(st):''}</div><div class="val"><div class="sizes">${sizes}</div></div>
-    <div class="sub">${esc(gr.category||'')}${fits.length>1&&W.mid>0?' ・ 塗りつぶしが標準体重のサイズ、他は幅の範囲':''}</div>${cc.length?`<div class="warn" style="grid-column:1/-1">⚠️ 体重基準のサイズですが ${cc.join('・')} から外れています。体格を確認</div>`:''}<div class="why">${why}${refsHtml({mode:gr.rows[0].mode,row:gr.rows[0].row,refs:{pi:(gr.rows.find(e=>e.refs&&e.refs.pi)||{refs:{}}).refs.pi,ids:[...new Set(gr.rows.flatMap(e=>(e.refs&&e.refs.ids)||[]))]}},true)}</div></div>`;
+    <div class="sub">${esc(gr.category||'')}${fits.length>1&&W.mid>0?' ・ 塗りつぶしが標準体重のサイズ、他は幅の範囲':''}</div>${bb?`<div class="fx">${bb}</div>`:''}${cc.length?`<div class="warn" style="grid-column:1/-1">⚠️ 体重基準のサイズですが ${cc.join('・')} から外れています。体格を確認</div>`:''}<div class="why">${why}${refsHtml({mode:gr.rows[0].mode,row:gr.rows[0].row,refs:{pi:(gr.rows.find(e=>e.refs&&e.refs.pi)||{refs:{}}).refs.pi,ids:[...new Set(gr.rows.flatMap(e=>(e.refs&&e.refs.ids)||[]))]}},true)}</div></div>`;
 }
 
 // ---------- CPA ----------
