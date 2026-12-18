@@ -375,12 +375,13 @@ function rangeVal(fn,unit,dp){ // mid値 + 幅
 
 // ---------- 計算式と根拠区分（シートの「用量の根拠区分」「サイズの根拠区分」「根拠/出典」列） ----------
 // 根拠区分は「・」区切り。添付文書・ガイドライン・メーカー資料に記載のあるものは目立たせず、
-// 記載がない・医師の判断が要るものだけをバッジで出す。
-const BASIS_FLAG={'医師判断（適宜増減）':['医師判断','warn'],'上限記載なし':['上限の記載なし','warn'],'小児用量記載なし':['小児用量の記載なし','warn'],'適応外':['適応外','no'],'用量設定なし':['用量未設定','kind'],'施設設定（根拠資料なし）':['施設設定・資料なし','warn'],'目安（計算式）':['計算式の目安','kind']};
+// 記載がない・医師の判断が要るものだけをバッジで出す（用量未設定は「個別に確認」と出るのでバッジなし）。
+// URLは英数字の部分だけをリンクにする（直後の「。」などの日本語をURLに含めない）。
+const BASIS_FLAG={'医師判断（適宜増減）':['医師判断','warn'],'上限記載なし':['上限の記載なし','warn'],'小児用量記載なし':['小児用量の記載なし','warn'],'適応外':['適応外','no'],'施設設定（根拠資料なし）':['施設設定・資料なし','warn'],'目安（計算式）':['計算式の目安','kind']};
 function basisBadges(b){return String(b||'').split('・').map(x=>x.trim()).filter(x=>BASIS_FLAG[x]).map(x=>`<span class="badge ${BASIS_FLAG[x][1]}">${BASIS_FLAG[x][0]}</span>`).join('')}
 function basisNoteHtml(d){
   if(!d.basis&&!d.basisNote)return '';
-  const t=esc(d.basisNote||'').replace(/https?:\/\/[^\s（）()<>"']+/g,u=>`<a href="${u}" onclick="event.stopPropagation()" target="_blank" rel="noopener">🔗資料</a>`);
+  const t=esc(d.basisNote||'').replace(/https?:\/\/[A-Za-z0-9\-._~:\/?#\[\]@!$&;=%+,*]+/g,u=>`<a href="${u}" onclick="event.stopPropagation()" target="_blank" rel="noopener">🔗資料</a>`);
   return `<span class="bn">根拠: ${esc(d.basis||'-')}${t?'<br>'+t:''}</span>`;
 }
 // 単発薬：「0.01mg/kg × 10kg = 0.1mg ÷ 1mg/mL = 0.1mL」の形
@@ -389,12 +390,14 @@ function singleFormula(d,c,w){
   if(c.perKg){const raw=d.stdDose*w;f=`${fmt(d.stdDose,4)} ${esc(d.unit)} × ${fmt(w,1)}kg = ${fmt(raw,3)} ${u}`;
     if(c.capped)f+=` → 上限 ${fmt(d.maxDose,3)} ${u}`;}
   else f=`${fmt(d.stdDose,4)} ${u}（体重によらない量）`;
-  if(c.mL!=null&&c.mL>0&&!/^mL/i.test(String(d.unit||'').trim()))f+=` ÷ ${fmt(c.dose/c.mL,4)} ${u}/mL = ${fmt(c.mL,2)} mL`; // 濃度は投与量と同じ単位にそろえて出す
+  if(c.mL!=null&&c.mL>0&&!/^mL/i.test(String(d.unit||'').trim()))f+=` ÷ ${fmt(c.dose/c.mL,4)} ${u}/mL = ${fmt(c.mL,mlDp(c.mL))} mL`; // 濃度は投与量と同じ単位にそろえて出す
   if(!c.capped&&c.perKg)f+=d.maxDose<9999?`（上限 ${fmt(d.maxDose,3)} ${u}）`:'（上限の設定なし）';
   return f;
 }
 // 持続薬：「1γ × 10kg × 60分 = 600μg/h ÷ 300μg/mL = 2mL/h」の形
-const MASS_F={'μg':1e-3,mg:1,g:1000};
+// 液量の小数桁：0.1mL未満は3桁、0.01mL未満は4桁（2桁だと「0 mL」と出てしまうため）
+function mlDp(v){return v<0.01?4:v<0.1?3:2}
+const MASS_F={ng:1e-6,'μg':1e-3,mg:1,g:1000};
 function contFormula(d,s,w){
   const u=String(d.unit||'').replace(/µ/g,'μ');const perMin=/min/.test(u)||u.trim()==='γ';const perKg=/kg/.test(u)||u.trim()==='γ';
   const r=contRate(d,s,w);if(r==null)return '';
@@ -450,7 +453,7 @@ function refsHtml(d,isEq){
 function drugItem(d){
   if(d.type==='持続薬')return contItem(d);
   const c=calcSingle(d,W.mid);let val='';let sub=[];
-  if(c){val=c.mL!=null?rangeVal(w=>{const z=calcSingle(d,w);return z&&z.mL},'mL',2):rangeVal(w=>{const z=calcSingle(d,w);return z&&z.dose},c.doseUnit,2);
+  if(c){val=c.mL!=null?rangeVal(w=>{const z=calcSingle(d,w);return z&&z.mL},'mL',mlDp(c.mL)):rangeVal(w=>{const z=calcSingle(d,w);return z&&z.dose},c.doseUnit,2);
     sub.push(`${fmt(c.dose,3)} ${esc(c.doseUnit)}${c.capped?' <span class="danger">（上限）</span>':''}${c.mL!=null&&c.mL<0.1?' <span class="danger">微量：希釈して使用</span>':''}`);if(c.conc)sub.push(esc(c.conc));}
   else val=`<small>${W.mid>0?'個別に確認':'体重を入力'}</small>`;
   sub.push(esc(d.comp||''));
