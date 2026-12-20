@@ -92,6 +92,15 @@ table.steps td.hl{color:var(--accent);font-weight:700}
 .cpa{border:2px solid var(--red);}
 .cpa summary{color:var(--red)}
 .empty{text-align:center;color:var(--sub);font-size:.85rem;padding:18px}
+/* お気に入り・メモ（端末保存） */
+.star{border:0;background:none;font-size:1.05rem;line-height:1;padding:2px 4px;margin-left:2px;color:#c7c7cc;vertical-align:middle;cursor:pointer}
+.star.on{color:#e0a100}
+summary .star{margin-left:0}
+.memo{margin-top:8px}
+.memo label{display:block;font-size:.72rem;color:var(--sub);margin-bottom:3px}
+.memo textarea{width:100%;min-height:3.2em;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;font-size:.8rem;background:#fff;resize:vertical}
+.memo-peek{color:#5b4a00}
+details.acc.fav>summary{color:#8a6a00}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;background:rgba(249,249,251,.96);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
   border-top:.5px solid var(--line);padding-bottom:var(--safe-bot)}
 nav.tabs button{flex:1;border:0;background:none;padding:7px 0 6px;font-size:.68rem;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:1px}
@@ -217,6 +226,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
   <div id="lib-docs"></div>
   <details class="acc" open><summary>🧪 検査の基準値（学習用）<span class="cnt" id="test-cnt"></span></summary><div class="acc-body" id="tests-area"></div></details>
   <details class="acc"><summary>❤️ 年齢別バイタルの目安<span class="cnt">小児</span></summary><div class="acc-body" id="vital-area"></div></details>
+  <details class="acc" id="user-acc"><summary>⭐ お気に入り・メモ（この端末）<span class="cnt" id="user-cnt"></span></summary><div class="acc-body" id="user-area"></div></details>
   <details class="acc" id="src-acc"><summary>🗂 データの出どころ・編集<span class="cnt">管理</span></summary><div class="acc-body" id="src-area"></div></details>
   <div class="card"><p class="note">データは作戦盤と同じマスタ（スプレッドシート）から読み込んでいます。<span id="sync-time"></span>
     <button class="chip" onclick="reloadMaster()" style="margin-left:6px">再読込</button></p></div>
@@ -235,9 +245,9 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 <script src="js/scores-index.js"></script>
 <script>
 const GAS_API_URL = "https://script.google.com/macros/s/AKfycbxlI9ltio6I-drOn95L8qJ5zhNnVEWct96HA5GaBuknUqw2HSxgfGbOb51pfjch0fEbVQ/exec";
-const CACHE_KEY = 'pocket_master_v1', STATE_KEY = 'pocket_state_v1';
+const CACHE_KEY = 'pocket_master_v1', STATE_KEY = 'pocket_state_v1', USER_KEY = 'pocket_user_v1';
 let M = { drugs:[], equipment:[], scenarios:[], weightMaster:[], pewsMaster:[], tests:[], settings:{}, adult:[], library:[] };
-let S = { mode:'peds', sex:'', era:'', sections:['cpa','single','cont','equip'], setType:'', kinds:['set','drug','equip','test','tool','doc'], adultCat:'', font:15, libLarge:'', libTags:[], admin:false };
+let S = { mode:'peds', sex:'', era:'', sections:['cpa','fav','single','cont','equip'], setType:'', kinds:['set','drug','equip','test','tool','doc'], adultCat:'', font:15, libLarge:'', libTags:[], admin:false };
 let W = { mid:0, lo:0, hi:0, src:'', ageM:-1, ageText:'', ht:0, htSrc:'' };
 
 // 年代（月齢の範囲）。年齢不明時に体重を幅で出すため
@@ -247,7 +257,7 @@ const ERAS_PEDS = [
 ];
 const ERAS_ADULT = [['10代後半',192,227],['20-40代',240,599],['50-60代',600,839],['70代以上',840,1100]];
 const ADULT_CATS = ['蘇生/ACLS','外傷','周産期','中毒','熱傷','脳卒中','敗血症・ショック','その他'];
-const SECTIONS = [['cpa','🚨 CPA'],['single','💉 単発薬'],['cont','⏱ 持続薬'],['equip','🩺 物品サイズ']];
+const SECTIONS = [['cpa','🚨 CPA'],['fav','⭐ お気に入り'],['single','💉 単発薬'],['cont','⏱ 持続薬'],['equip','🩺 物品サイズ']];
 const KINDS = [['set','セット'],['drug','薬剤'],['equip','物品'],['test','検査値'],['tool','スコア'],['doc','資料']];
 
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -255,9 +265,87 @@ function num(id){const v=String(document.getElementById(id).value||'').replace(/
 function fmt(n,d){if(!isFinite(n))return '--';const r=Number(n.toFixed(d==null?2:d));return String(r)}
 function saveState(){try{const st=Object.assign({},S,{w:document.getElementById('in-w').value,h:document.getElementById('in-h').value,ay:document.getElementById('in-ay').value,am:document.getElementById('in-am').value,dob:document.getElementById('in-dob').value});localStorage.setItem(STATE_KEY,JSON.stringify(st))}catch(e){}}
 
+// ---------- お気に入り・メモ（この端末だけに保存。サーバーには送らない） ----------
+// キー: モード|種類|名前（種類 d=薬剤 e=物品 s=セット）。名前はシートの表示名なので、表示名を変えると外れる
+let U = { v:1, fav:{}, memo:{} };
+const MEMO_MAX = 300;
+function loadUser(){
+  try{const u=JSON.parse(localStorage.getItem(USER_KEY)||'null');if(u&&typeof u==='object'){U.fav=u.fav||{};U.memo=u.memo||{};U.secAdded=!!u.secAdded}}catch(e){}
+  // 前から使っている端末では表示セクションの保存にお気に入りが無いので、一度だけ足す
+  if(!U.secAdded){if(!S.sections.includes('fav'))S.sections.splice(S.sections.includes('cpa')?1:0,0,'fav');U.secAdded=true;saveUser();saveState()}
+}
+window.addEventListener('pagehide',()=>{if(memoTimer){clearTimeout(memoTimer);memoTimer=null;saveUser()}});
+function saveUser(){try{localStorage.setItem(USER_KEY,JSON.stringify(U));return true}catch(e){alert('この端末に保存できませんでした（空き容量やプライベートモードを確認してください）');return false}}
+function ukey(kind,name){return S.mode+'|'+kind+'|'+String(name||'').trim()}
+function isFav(k){return !!U.fav[k]}
+function starBtn(kind,name){const k=ukey(kind,name);const on=isFav(k);return `<button class="star ${on?'on':''}" data-k="${esc(k)}" onclick="toggleFav(event,this.dataset.k)" aria-label="${on?'お気に入りから外す':'お気に入りに追加'}" title="${on?'お気に入りから外す':'お気に入りに追加'}">${on?'★':'☆'}</button>`}
+function toggleFav(ev,k){
+  if(ev){ev.stopPropagation();ev.preventDefault()}
+  if(U.fav[k])delete U.fav[k];else{U.fav[k]=Date.now();askPersist()}
+  saveUser();
+  document.querySelectorAll('.star').forEach(b=>{if(b.dataset.k===k){const on=isFav(k);b.classList.toggle('on',on);b.textContent=on?'★':'☆';b.setAttribute('aria-label',on?'お気に入りから外す':'お気に入りに追加')}});
+  renderFavOnly();renderUserBox();
+}
+// 端末の保存を消されにくくするよう、初めてお気に入りを付けたときに一度だけ頼む（ブラウザが判断する）
+function askPersist(){try{if(!U.persistAsked&&navigator.storage&&navigator.storage.persist){U.persistAsked=true;navigator.storage.persist().catch(()=>{})}}catch(e){}}
+function memoOf(k){const m=U.memo[k];return m&&m.t?m.t:''}
+function memoBox(kind,name){const k=ukey(kind,name);
+  return `<div class="memo" onclick="event.stopPropagation()"><label>📝 自分用メモ（この端末だけに保存。患者さんの情報は書かないでください）</label><textarea maxlength="${MEMO_MAX}" data-k="${esc(k)}" oninput="saveMemo(this)" placeholder="例: 当院は○○で希釈、上級医に確認">${esc(memoOf(k))}</textarea></div>`}
+function memoPeek(kind,name){const t=memoOf(ukey(kind,name));return t?`<span class="memo-peek">📝 ${esc(t.split('\n')[0].slice(0,40))}</span>`:''}
+let memoTimer=null;
+function saveMemo(el){
+  const k=el.dataset.k;const t=el.value.slice(0,MEMO_MAX);
+  if(t.trim())U.memo[k]={t:t,at:Date.now()};else delete U.memo[k];
+  document.querySelectorAll('.memo textarea').forEach(x=>{if(x!==el&&x.dataset.k===k)x.value=t});
+  clearTimeout(memoTimer);memoTimer=setTimeout(()=>{saveUser();renderUserBox()},400);
+}
+function favKeysOf(kind){const pre=S.mode+'|'+kind+'|';return Object.keys(U.fav).filter(k=>k.indexOf(pre)===0).sort((a,b)=>U.fav[a]-U.fav[b]).map(k=>k.slice(pre.length))}
+function favCount(){const pre=S.mode+'|';return Object.keys(U.fav).filter(k=>k.indexOf(pre)===0).length}
+function missingItem(kind,name){return `<div class="item"><div class="nm">${esc(name)}${starBtn(kind,name)}</div><div class="val"><small>見つかりません</small></div><div class="sub">シートで名前が変わったか、削除された可能性があります。☆で外せます</div></div>`}
+function setsPool(){return S.mode==='adult'?adultRows('セット').map(s=>({name:s.btnName,type:s.category,items:s.items,note:s.note})):M.scenarios}
+function favSectionHtml(q){
+  if(!favCount())return `<details class="acc fav"><summary>⭐ お気に入り<span class="cnt">0</span></summary><div class="acc-body"><div class="empty">項目名の横の ☆ をタップすると、ここにまとまります（この端末だけに保存）</div></div></details>`;
+  let body='';
+  favKeysOf('s').forEach(n=>{const st=setsPool().find(x=>x.name===n);if(!st){body+=missingItem('s',n);return}if(!matchQ(q,st.name,st.type,st.items.join(' ')))return;
+    body+=`<details class="acc" style="box-shadow:none;border:.5px solid var(--line)"><summary>${starBtn('s',n)}🧰 ${esc(n)}<span class="cnt">${st.items.length}項目</span></summary><div class="acc-body">${memoBox('s',n)}${setBody(st)}</div></details>`});
+  favKeysOf('d').forEach(n=>{const d=findItem(n);if(!d){body+=missingItem('d',n);return}if(!matchQ(q,d.btnName,d.name,d.category,d.note))return;body+=d.kind==='資料'?docItem(d):drugItem(d)});
+  favKeysOf('e').forEach(n=>{const rows=eqPool().filter(e=>e.name===n||e.btnName===n);if(!rows.length){body+=missingItem('e',n);return}if(!matchQ(q,n,rows[0].category))return;
+    body+=equipItem({name:n,category:rows[0].category,rows:rows})||`<div class="item"><div class="nm">${esc(n)}${starBtn('e',n)}</div><div class="val"><small>この体重の該当サイズなし</small></div></div>`});
+  return `<details class="acc fav" open><summary>⭐ お気に入り<span class="cnt">${favCount()}</span></summary><div class="acc-body">${body||'<div class="empty">絞り込みに合うお気に入りなし</div>'}</div></details>`;
+}
+// ☆を押したときはお気に入り欄だけ描き直す（開いている項目を閉じないため）
+function renderFavOnly(){const el=document.querySelector('#res-area details.acc.fav');if(!el||!S.sections.includes('fav')){if(!el&&S.sections.includes('fav'))renderCalc();return}
+  const q=document.getElementById('calc-filter').value.trim();const tmp=document.createElement('div');tmp.innerHTML=favSectionHtml(q);el.replaceWith(tmp.firstElementChild)}
+// ---------- 書き出し・読み込み（機種変更や消えたときの控え） ----------
+function renderUserBox(){
+  const el=document.getElementById('user-area');if(!el)return;
+  const nf=Object.keys(U.fav).length,nm=Object.keys(U.memo).length;
+  document.getElementById('user-cnt').textContent=`⭐${nf}・📝${nm}`;
+  el.innerHTML=`<p class="note" style="margin:0 0 8px">お気に入りとメモは<b>この端末のブラウザの中だけ</b>に保存しています。サーバーには送りません。ブラウザのデータ消去や、iPhoneのSafariでしばらく開かなかったときに消えることがあるので、ホーム画面に追加して使い、ときどき書き出して控えを取ってください。</p>
+    <div class="chips"><button class="chip" onclick="exportUser()">⬇️ 書き出す（ファイル）</button><button class="chip" onclick="document.getElementById('user-file').click()">⬆️ 読み込む（追加）</button><button class="chip" onclick="clearUser()">🗑 すべて消す</button></div>
+    <input type="file" id="user-file" accept="application/json,.json" style="display:none" onchange="importUser(this)">
+    <p class="note" style="margin-top:6px">メモには患者さんの名前・ID・病状など個人が分かることを書かないでください。</p>`;
+}
+function exportUser(){
+  const data={app:'pocket',kind:'user',v:1,at:new Date().toISOString(),fav:U.fav,memo:U.memo};
+  const blob=new Blob([JSON.stringify(data,null,1)],{type:'application/json'});const a=document.createElement('a');
+  const d=new Date();a.href=URL.createObjectURL(blob);a.download=`pocket-favorites-${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}.json`;
+  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+}
+function importUser(inp){
+  const f=inp.files&&inp.files[0];inp.value='';if(!f)return;if(f.size>500000){alert('ファイルが大きすぎます');return}
+  const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d||d.app!=='pocket'||d.kind!=='user'||typeof d.fav!=='object')throw 0;
+    let nf=0,nm=0;Object.keys(d.fav||{}).forEach(k=>{if(typeof k==='string'&&k.length<200&&/^(peds|adult)\|[dse]\|/.test(k)&&!U.fav[k]){U.fav[k]=Number(d.fav[k])||Date.now();nf++}});
+    Object.keys(d.memo||{}).forEach(k=>{const m=d.memo[k];if(typeof k==='string'&&k.length<200&&/^(peds|adult)\|[dse]\|/.test(k)&&m&&typeof m.t==='string'&&m.t.trim()){const cur=U.memo[k];if(!cur||(Number(m.at)||0)>(cur.at||0)){U.memo[k]={t:m.t.slice(0,MEMO_MAX),at:Number(m.at)||Date.now()};nm++}}});
+    if(saveUser()){renderAll();alert(`読み込みました（お気に入り ${nf}件・メモ ${nm}件を追加・更新）`)}
+  }catch(e){alert('このファイルは読み込めません（ポケット支援ツールで書き出したファイルを選んでください）')}};r.readAsText(f);
+}
+function clearUser(){if(!confirm('この端末のお気に入りとメモをすべて消します。元に戻せません。先に書き出しておくと安心です。消しますか？'))return;U.fav={};U.memo={};saveUser();renderAll()}
+
 // ---------- 起動・マスタ読込 ----------
 window.addEventListener('DOMContentLoaded',()=>{
   try{const st=JSON.parse(localStorage.getItem(STATE_KEY)||'null');if(st){['w','h','ay','am','dob'].forEach(k=>{if(st[k]!=null)document.getElementById('in-'+k).value=st[k]});Object.keys(S).forEach(k=>{if(st[k]!==undefined)S[k]=st[k]})}}catch(e){}
+  loadUser();
   const qp=new URLSearchParams(location.search); if(qp.get('mode')==='adult')S.mode='adult'; if(qp.get('w'))document.getElementById('in-w').value=qp.get('w');
   document.documentElement.style.setProperty('--fs',S.font+'px');
   try{const c=JSON.parse(localStorage.getItem(CACHE_KEY)||'null');if(c&&c.data){applyMaster(c.data,c.at,true)}}catch(e){}
@@ -460,7 +548,8 @@ function drugItem(d){
   sub.push(esc(d.comp||''));
   const fx=(c?singleFormula(d,c,W.mid):'');const bb=basisBadges(d.basis);
   const why=`標準 ${esc(d.stdDose||'-')} ${esc(d.unit||'')} ／ 上限 ${d.maxDose<9999?esc(d.maxDose):'-'} ／ 製剤 ${esc(d.spec||'')} ${esc(d.concVol||'')}mL${d.note?'<br>'+esc(d.note):''}${basisNoteHtml(d)}${refsHtml(d)}`;
-  return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(d.btnName||d.name)}${badges(d)}</div><div class="val">${val}</div><div class="sub">${sub.filter(Boolean).join(' ・ ')}</div>${fx||bb?`<div class="fx">${bb}${fx?'計算式 '+fx:''}</div>`:''}<div class="why">${why}</div></div>`;
+  const nm=d.btnName||d.name;sub.push(memoPeek('d',nm));
+  return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(nm)}${badges(d)}${starBtn('d',nm)}</div><div class="val">${val}</div><div class="sub">${sub.filter(Boolean).join(' ・ ')}</div>${fx||bb?`<div class="fx">${bb}${fx?'計算式 '+fx:''}</div>`:''}<div class="why">${why}${memoBox('d',nm)}</div></div>`;
 }
 function contItem(d){
   const steps=(d.steps||[]).filter(s=>isFinite(s));let tbl='';
@@ -473,7 +562,8 @@ function contItem(d){
   const s0=steps[0]!=null?steps[0]:1;const c1=contRate(d,s0,W.mid);
   const val=c1!=null?`<small>${fmt(s0,3)} ${esc(d.unit)} で</small>${fmt(c1,2)} mL/h`:`<small>${/kg|γ/.test(d.unit)&&!(W.mid>0)?'体重を入力':'組成を確認'}</small>`;
   const fx=c1!=null?contFormula(d,s0,W.mid):'';const bb=basisBadges(d.basis);
-  return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(d.btnName||d.name)}${badges(d)}</div><div class="val">${val}</div><div class="sub">${esc(d.comp||'')}${DrugCalc.contConcText(d)?' ・ '+esc(DrugCalc.contConcText(d)):''}</div>${fx||bb?`<div class="fx">${bb}${fx?'計算式 '+fx:''}</div>`:''}${tbl}<div class="why">${esc(d.note||'')}${basisNoteHtml(d)}${refsHtml(d)}</div></div>`;
+  const nm=d.btnName||d.name;const pk=memoPeek('d',nm);
+  return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(nm)}${badges(d)}${starBtn('d',nm)}</div><div class="val">${val}</div><div class="sub">${esc(d.comp||'')}${DrugCalc.contConcText(d)?' ・ '+esc(DrugCalc.contConcText(d)):''}${pk?' ・ '+pk:''}</div>${fx||bb?`<div class="fx">${bb}${fx?'計算式 '+fx:''}</div>`:''}${tbl}<div class="why">${esc(d.note||'')}${basisNoteHtml(d)}${refsHtml(d)}${memoBox('d',nm)}</div></div>`;
 }
 
 // ---------- 物品（体重の幅に重なるサイズをすべて出す） ----------
@@ -489,8 +579,9 @@ function equipItem(gr){
   const why=gr.rows.map(e=>`${esc(e.size)}${(e.minW>0||e.maxW<999)?`: ${e.minW}〜${e.maxW<999?e.maxW:''}kg`:''}${e.note?' ／ '+esc(e.note):''}${e.basis?` ［${esc(e.basis)}］`:''}`).join('<br>')+(ref?basisNoteHtml({basis:'標準体重のサイズ（'+(ref.size||'')+'）は '+(ref.basis||'-'),basisNote:ref.basisNote}):'');
   const bb=ref?basisBadges(ref.basis):'';
   const st=fits.find(e=>e.approved===false||e.stocked===false);
-  return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(gr.name)}${st?badges(st):''}</div><div class="val"><div class="sizes">${sizes}</div></div>
-    <div class="sub">${esc(gr.category||'')}${fits.length>1&&W.mid>0?' ・ 塗りつぶしが標準体重のサイズ、他は幅の範囲':''}</div>${bb?`<div class="fx">${bb}</div>`:''}${cc.length?`<div class="warn" style="grid-column:1/-1">⚠️ 体重基準のサイズですが ${cc.join('・')} から外れています。体格を確認</div>`:''}<div class="why">${why}${refsHtml({mode:gr.rows[0].mode,row:gr.rows[0].row,refs:{pi:(gr.rows.find(e=>e.refs&&e.refs.pi)||{refs:{}}).refs.pi,ids:[...new Set(gr.rows.flatMap(e=>(e.refs&&e.refs.ids)||[]))]}},true)}</div></div>`;
+  const pk=memoPeek('e',gr.name);
+  return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(gr.name)}${st?badges(st):''}${starBtn('e',gr.name)}</div><div class="val"><div class="sizes">${sizes}</div></div>
+    <div class="sub">${esc(gr.category||'')}${fits.length>1&&W.mid>0?' ・ 塗りつぶしが標準体重のサイズ、他は幅の範囲':''}${pk?' ・ '+pk:''}</div>${bb?`<div class="fx">${bb}</div>`:''}${cc.length?`<div class="warn" style="grid-column:1/-1">⚠️ 体重基準のサイズですが ${cc.join('・')} から外れています。体格を確認</div>`:''}<div class="why">${why}${refsHtml({mode:gr.rows[0].mode,row:gr.rows[0].row,refs:{pi:(gr.rows.find(e=>e.refs&&e.refs.pi)||{refs:{}}).refs.pi,ids:[...new Set(gr.rows.flatMap(e=>(e.refs&&e.refs.ids)||[]))]}},true)}${memoBox('e',gr.name)}</div></div>`;
 }
 
 // ---------- CPA ----------
@@ -519,7 +610,7 @@ function vitalsHtml(ageY){
 }
 
 // ---------- 描画 ----------
-function renderAll(){renderCalc();renderSets();renderSearch();renderLib();renderSrc()}
+function renderAll(){renderCalc();renderSets();renderSearch();renderLib();renderSrc();renderUserBox()}
 function matchQ(q,...xs){if(!q)return true;q=q.toLowerCase();return xs.some(x=>String(x||'').toLowerCase().indexOf(q)>=0)}
 function adultRows(kind){return M.adult.filter(a=>(!S.adultCat||a.category===S.adultCat)&&(!kind||a.kind===kind))}
 function adultEmpty(){return '<div class="card empty">成人データがまだ読み込まれていません。<br>「支援ツール用データ（成人）」シートに入力すると表示されます。</div>'}
@@ -537,9 +628,10 @@ function adultCalc(q){
 function docItem(a){return `<div class="item open"><div class="nm">📄 ${esc(a.btnName)}</div><div class="val"></div><div class="why">${esc(a.note)}${refsHtml(a,true)}</div></div>`}
 function renderCalc(){
   const area=document.getElementById('res-area');const q=document.getElementById('calc-filter').value.trim();
-  if(S.mode==='adult'){area.innerHTML=adultCalc(q);return}
+  if(S.mode==='adult'){area.innerHTML=(S.sections.includes('fav')&&M.adult.length?favSectionHtml(q):'')+adultCalc(q);return}
   let html='';
   if(S.sections.includes('cpa')&&!q)html+=`<details class="acc cpa" open><summary>🚨 CPA セーフティネット</summary><div class="acc-body">${cpaHtml()}</div></details>`;
+  if(S.sections.includes('fav')&&M.drugs.length)html+=favSectionHtml(q);
   const byCat=(list)=>{const g={};list.forEach(d=>{(g[d.category||'その他']=g[d.category||'その他']||[]).push(d)});return g};
   if(S.sections.includes('single')){const g=byCat(M.drugs.filter(d=>d.type==='単発薬'&&matchQ(q,d.btnName,d.name,d.category,d.note)));
     Object.keys(g).forEach(c=>{html+=`<details class="acc" ${q?'open':''}><summary>💉 ${esc(c)}<span class="cnt">${g[c].length}</span></summary><div class="acc-body">${g[c].map(drugItem).join('')}</div></details>`})}
@@ -559,9 +651,10 @@ function setBody(s){
 }
 function renderSets(){
   const area=document.getElementById('sets-area');
-  if(S.mode==='adult'){const list=adultRows('セット');area.innerHTML=!M.adult.length?adultEmpty():(list.map((s,i)=>`<details class="acc"><summary>${esc(s.btnName)}<span class="cnt">${esc(s.category)}・${s.items.length}項目</span></summary><div class="acc-body">${s.note?`<div class="warn">${esc(s.note)}</div>`:''}${setBody(s)}</div></details>`).join('')||'<div class="card empty">このカテゴリのセットはありません</div>');return}
-  const list=M.scenarios.filter(s=>!S.setType||s.type===S.setType);
-  area.innerHTML=list.map((s,i)=>`<details class="acc" ontoggle="if(this.open&&!this.dataset.r){this.querySelector('.acc-body').innerHTML=setBody(M.scenarios[${M.scenarios.indexOf(s)}]);this.dataset.r=1}"><summary>${esc(s.name)}<span class="cnt">${esc(s.type)}・${s.items.length}項目</span></summary><div class="acc-body"></div></details>`).join('')||'<div class="card empty">セットがありません</div>';
+  const favFirst=(list,nm)=>list.map((s,i)=>[s,i]).sort((a,b)=>(isFav(ukey('s',nm(b[0])))-isFav(ukey('s',nm(a[0]))))||a[1]-b[1]).map(x=>x[0]);
+  if(S.mode==='adult'){const list=favFirst(adultRows('セット'),s=>s.btnName);area.innerHTML=!M.adult.length?adultEmpty():(list.map((s,i)=>`<details class="acc"><summary>${starBtn('s',s.btnName)}${esc(s.btnName)}<span class="cnt">${esc(s.category)}・${s.items.length}項目</span></summary><div class="acc-body">${s.note?`<div class="warn">${esc(s.note)}</div>`:''}${memoBox('s',s.btnName)}${setBody(s)}</div></details>`).join('')||'<div class="card empty">このカテゴリのセットはありません</div>');return}
+  const list=favFirst(M.scenarios.filter(s=>!S.setType||s.type===S.setType),s=>s.name);
+  area.innerHTML=list.map((s,i)=>`<details class="acc" ontoggle="if(this.open&&!this.dataset.r){const sc=M.scenarios[${M.scenarios.indexOf(s)}];this.querySelector('.acc-body').innerHTML=memoBox('s',sc.name)+setBody(sc);this.dataset.r=1}"><summary>${starBtn('s',s.name)}${esc(s.name)}<span class="cnt">${esc(s.type)}・${s.items.length}項目</span></summary><div class="acc-body"></div></details>`).join('')||'<div class="card empty">セットがありません</div>';
 }
 function renderSearch(){
   const area=document.getElementById('search-area');const q=document.getElementById('q').value.trim();
