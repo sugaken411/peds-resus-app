@@ -243,6 +243,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 
 <script src="js/drugcalc.js"></script>
 <script src="js/scores-index.js"></script>
+<script src="js/feedback.js"></script>
 <script>
 const GAS_API_URL = "https://script.google.com/macros/s/AKfycbxlI9ltio6I-drOn95L8qJ5zhNnVEWct96HA5GaBuknUqw2HSxgfGbOb51pfjch0fEbVQ/exec";
 const CACHE_KEY = 'pocket_master_v1', STATE_KEY = 'pocket_state_v1', USER_KEY = 'pocket_user_v1';
@@ -290,7 +291,7 @@ function toggleFav(ev,k){
 function askPersist(){try{if(!U.persistAsked&&navigator.storage&&navigator.storage.persist){U.persistAsked=true;navigator.storage.persist().catch(()=>{})}}catch(e){}}
 function memoOf(k){const m=U.memo[k];return m&&m.t?m.t:''}
 function memoBox(kind,name){const k=ukey(kind,name);
-  return `<div class="memo" onclick="event.stopPropagation()"><label>📝 自分用メモ（この端末だけに保存。患者さんの情報は書かないでください）</label><textarea maxlength="${MEMO_MAX}" data-k="${esc(k)}" oninput="saveMemo(this)" placeholder="例: 当院は○○で希釈、上級医に確認">${esc(memoOf(k))}</textarea></div>`}
+  return `<div class="memo" onclick="event.stopPropagation()"><label>📝 自分用メモ（この端末だけに保存。患者さんの情報は書かないでください）</label><textarea maxlength="${MEMO_MAX}" data-k="${esc(k)}" oninput="saveMemo(this)" placeholder="例: 当院は○○で希釈、上級医に確認">${esc(memoOf(k))}</textarea>${window.Feedback?Feedback.button('💬 この項目のエラー・質問・要望を送る',name):''}</div>`}
 function memoPeek(kind,name){const t=memoOf(ukey(kind,name));return t?`<span class="memo-peek">📝 ${esc(t.split('\n')[0].slice(0,40))}</span>`:''}
 let memoTimer=null;
 function saveMemo(el){
@@ -706,6 +707,17 @@ function renderLib(){
   const items=[...new Set(M.pewsMaster.map(p=>p.item))];
   document.getElementById('vital-area').innerHTML=items.map(it=>`<div class="item"><div class="nm">${esc(it)}</div><div class="sub">${M.pewsMaster.filter(p=>p.item===it).map(p=>`${p.ageMin}〜${p.ageMax}歳: ${p.normalMin}〜${p.normalMax}`).join(' ／ ')}</div></div>`).join('')||'<div class="empty">データなし</div>';
 }
+</script>
+<script>
+// エラー・質問・要望フォーム（js/feedback.js）。各タブの下にボタン、各項目の詳細にリンク
+(function(){if(!window.Feedback)return;
+  const TAB={input:'基本情報',calc:'計算',sets:'セット',search:'検索',lib:'資料'};
+  Feedback.init({api:GAS_API_URL,page:'pocket',pageLabel:'ポケット支援ツール',ctx:()=>{const on=document.querySelector('nav.tabs button.on');const w=document.getElementById('sum-w');
+    return {tab:on?TAB[on.dataset.pg]||'':'',mode:S.mode==='adult'?'成人':'小児',weight:w&&/kg/.test(w.textContent)?w.textContent.trim():''}}});
+  document.querySelectorAll('section.page').forEach(sec=>{const c=document.createElement('div');c.className='card fb-card';
+    c.innerHTML='<p class="note" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">使ってみて、おかしな表示・分かりにくい所・ほしい機能があれば教えてください。<button type="button" class="fb-open" onclick="Feedback.open()">💬 エラー・質問・要望を送る</button></p>';
+    sec.appendChild(c)});
+})();
 </script>
 <script>if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('pocket-sw.js').catch(()=>{});</script>
 </body>

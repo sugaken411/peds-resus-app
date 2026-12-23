@@ -1,4 +1,4 @@
-// バージョン: V6.46 (薬剤・物品マスタに院内採用/常備(救命センター)の2列を追加)
+// バージョン: V6.57 (使った人からのエラー・質問・要望フォーム submit_feedback を追加)
 // ※このファイルはリポジトリ管理用のミラーです。実際の反映には
 //   script.google.com のプロジェクトに貼り付けて「新しいデプロイ」または
 //   既存デプロイの「新バージョン」として公開する必要があります。
@@ -613,6 +613,11 @@ function doPost(e) {
       return ContentService.createTextOutput(JSON.stringify({ status: "success", data: getDashboardData(ss) })).setMimeType(ContentService.MimeType.JSON);
     }
 
+    // 9. 使った人からのエラー・質問・要望・感想（ポケット支援ツール・スコアツールのフォーム）
+    if (parsedPayload.action === "submit_feedback") {
+      return ContentService.createTextOutput(JSON.stringify(submitFeedback(ss, parsedPayload))).setMimeType(ContentService.MimeType.JSON);
+    }
+
     // 8. ポータル情報取得（お知らせ・マニュアル・未完了アラート）
     if (parsedPayload.action === "fetch_portal_data") {
       return ContentService.createTextOutput(JSON.stringify({ status: "success", data: getPortalData(ss) })).setMimeType(ContentService.MimeType.JSON);
@@ -1057,4 +1062,152 @@ function getDashboardData(ss) {
     }
   }
   return out;
+}
+
+// ===== 使った人からのフィードバック（submit_feedback） =====
+// 書き込み先: このスプレッドシートの「フィードバック」シート（無ければ作る）。読むときは「フィードバック集計」シート。
+// 集計シートと入力規則・フィルタは setupFeedbackSheets() を一度エディタで実行して作る。
+var FEEDBACK_SHEET = 'フィードバック';
+var FEEDBACK_SUMMARY_SHEET = 'フィードバック集計';
+var FEEDBACK_HEADERS = ['受付日時', '種別', 'ページ', 'タブ', '対象', 'モード', '内容', '体重(任意)', '状態', '対応メモ', '端末ID', '端末', 'アプリ版'];
+var FEEDBACK_TYPES = ['エラー', '質問', '要望', '感想'];
+var FEEDBACK_STATES = ['未対応', '対応中', '対応済み', '対応しない'];
+var FEEDBACK_MAX_TEXT = 1000;
+var FEEDBACK_MAIL_TYPES = ['エラー'];      // この種別はマスタ＿管理のアドレスにメールでも知らせる
+var FEEDBACK_LIMIT_ALL = 40;               // 10分間に全体で受け付ける件数
+var FEEDBACK_LIMIT_DEVICE = 5;             // 10分間に1台から受け付ける件数
+var FEEDBACK_MAIL_PER_DAY = 20;
+
+// セルに入れる文字列を整える（制御文字を除き、長さを切り、= + - @ で始まる値は数式にならないよう ' を付ける）
+function fbClean(v, max) {
+  var t = String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
+  if (t.length > max) t = t.slice(0, max);
+  if (/^[=+\-@]/.test(t)) t = "'" + t;
+  return t;
+}
+
+function fbDevice(ua) {
+  ua = String(ua || '');
+  var os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'その他';
+  var br = /Edg\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
+  return os + (br ? ' ' + br : '');
+}
+
+function ensureFeedbackSheet(ss) {
+  var sh = ensureSheetWithHeaders(ss, FEEDBACK_SHEET, FEEDBACK_HEADERS);
+  var hm = getHeaderMap(sh);
+  FEEDBACK_HEADERS.forEach(function (h) { if (!hm.hasOwnProperty(h)) hm = ensureColumn(sh, h); });
+  return { sheet: sh, hm: hm };
+}
+
+function submitFeedback(ss, p) {
+  p = p || {};
+  if (p.hp) return { status: 'success' };  // 人には見えない欄に入力がある＝機械的な投稿。保存せず成功扱い
+  var text = fbClean(p.text, FEEDBACK_MAX_TEXT);
+  if (!text) return { status: 'error', message: '内容が空です。' };
+  var type = FEEDBACK_TYPES.indexOf(String(p.type)) >= 0 ? String(p.type) : 'その他';
+  var cid = String(p.cid || '').slice(0, 40);
+  var cidHash = cid ? Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, cid).slice(0, 4).map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('') : '';
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return { status: 'error', message: '混み合っています。少し待ってからもう一度お試しください。' };
+  try {
+    var cache = CacheService.getScriptCache();
+    var nAll = Number(cache.get('fb_all') || 0);
+    var nDev = cidHash ? Number(cache.get('fb_d_' + cidHash) || 0) : 0;
+    if (nAll >= FEEDBACK_LIMIT_ALL || nDev >= FEEDBACK_LIMIT_DEVICE) return { status: 'error', message: '短い時間に送信が集中しています。しばらくしてからお試しください。' };
+    cache.put('fb_all', String(nAll + 1), 600);
+    if (cidHash) cache.put('fb_d_' + cidHash, String(nDev + 1), 600);
+
+    var f = ensureFeedbackSheet(ss);
+    var row = createRowData(f.hm, {
+      '受付日時': new Date(),
+      '種別': type,
+      'ページ': fbClean(p.page, 40),
+      'タブ': fbClean(p.tab, 100),
+      '対象': fbClean(p.target, 100),
+      'モード': fbClean(p.mode, 10),
+      '内容': text,
+      '体重(任意)': fbClean(p.weight, 40),
+      '状態': '未対応',
+      '端末ID': cidHash,
+      '端末': fbDevice(p.ua),
+      'アプリ版': fbClean(p.ver, 20)
+    });
+    f.sheet.appendRow(row);
+
+    if (FEEDBACK_MAIL_TYPES.indexOf(type) >= 0) {
+      var day = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyyMMdd');
+      var nMail = Number(cache.get('fb_mail_' + day) || 0);
+      if (nMail < FEEDBACK_MAIL_PER_DAY) {
+        cache.put('fb_mail_' + day, String(nMail + 1), 21600);
+        sendAdminEmail('ポケット: ' + type + 'の投稿', [
+          'ページ: ' + fbClean(p.page, 40) + ' / タブ: ' + fbClean(p.tab, 100) + ' / 対象: ' + fbClean(p.target, 100) + ' / モード: ' + fbClean(p.mode, 10),
+          '', text, '', '「' + FEEDBACK_SHEET + '」シートに記録しました。'].join('\n'));
+      }
+    }
+  } finally {
+    lock.releaseLock();
+  }
+  return { status: 'success' };
+}
+
+// 一度だけエディタで実行: 「フィードバック」シートの整え（固定行・入力規則・フィルタ）と「フィードバック集計」シートの作成
+function setupFeedbackSheets() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var f = ensureFeedbackSheet(ss);
+  var sh = f.sheet, hm = f.hm;
+  sh.setFrozenRows(1);
+  sh.getRange(1, 1, 1, sh.getLastColumn()).setFontWeight('bold').setBackground('#e3f2ea');
+  var col = function (h) { return hm[h] + 1; };
+  var maxR = Math.max(sh.getMaxRows() - 1, 1);
+  sh.getRange(2, col('受付日時'), maxR, 1).setNumberFormat('yyyy/mm/dd hh:mm');
+  sh.getRange(2, col('種別'), maxR, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(FEEDBACK_TYPES.concat(['その他']), true).setAllowInvalid(true).build());
+  sh.getRange(2, col('状態'), maxR, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(FEEDBACK_STATES, true).setAllowInvalid(false).build());
+  sh.setColumnWidth(col('内容'), 360);
+  sh.getRange(2, col('内容'), maxR, 1).setWrap(true);
+  if (!sh.getFilter()) sh.getRange(1, 1, sh.getMaxRows(), sh.getLastColumn()).createFilter();
+
+  var L = function (h) { var n = col(h), s = ''; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+  var src = "'" + FEEDBACK_SHEET + "'!";
+  var rng = function (h) { return src + L(h) + '2:' + L(h); };
+  var sum = ss.getSheetByName(FEEDBACK_SUMMARY_SHEET) || ss.insertSheet(FEEDBACK_SUMMARY_SHEET);
+  sum.clear();
+  var rows = [['フィードバック集計（「' + FEEDBACK_SHEET + '」シートから自動計算。この表は書き換えないでください）', '', '', '', '', ''],
+              ['種別', '合計'].concat(FEEDBACK_STATES)];
+  FEEDBACK_TYPES.concat(['その他']).forEach(function (t, i) {
+    var r = i + 3;
+    var line = [t, '=COUNTIF(' + rng('種別') + ',A' + r + ')'];
+    FEEDBACK_STATES.forEach(function (st, j) { line.push('=COUNTIFS(' + rng('種別') + ',$A' + r + ',' + rng('状態') + ',' + String.fromCharCode(67 + j) + '$2)'); });
+    rows.push(line);
+  });
+  sum.getRange(1, 1, rows.length, 6).setValues(rows);
+  sum.getRange(2, 1, 1, 6).setFontWeight('bold').setBackground('#e3f2ea');
+  sum.getRange(1, 1).setFontWeight('bold');
+
+  var q = function (title, where, at) {
+    sum.getRange(at, 1).setValue(title + '（新しい順に25件まで。全部は「' + FEEDBACK_SHEET + '」シートのフィルタで）').setFontWeight('bold');
+    var cols = [L('受付日時'), L('種別'), L('ページ'), L('タブ'), L('対象'), L('内容'), L('状態'), L('対応メモ')];
+    sum.getRange(at + 1, 1).setFormula('=IFERROR(QUERY(' + src + 'A1:' + L('アプリ版') + ',"select ' + cols.join(',') + ' where ' + where + ' order by ' + L('受付日時') + ' desc limit 25",1),"（まだありません）")');
+  };
+  var start = rows.length + 2;
+  sum.getRange(start, 1).setValue('未対応が多いページ・タブ（上位7）').setFontWeight('bold');
+  sum.getRange(start + 1, 1).setFormula('=IFERROR(QUERY(' + src + 'A1:' + L('アプリ版') + ',"select ' + L('ページ') + ',' + L('タブ') + ',count(' + L('種別') + ') where ' + L('状態') + " = '未対応' group by " + L('ページ') + ',' + L('タブ') + ' order by count(' + L('種別') + ') desc limit 7",1),"（まだありません）")');
+  q('🐞 未対応のエラー', L('種別') + " = 'エラー' and " + L('状態') + " = '未対応'", start + 10);
+  q('❓ 未対応の質問', L('種別') + " = '質問' and " + L('状態') + " = '未対応'", start + 40);
+  q('💡 要望', L('種別') + " = '要望'", start + 70);
+  q('💬 感想', L('種別') + " = '感想'", start + 100);
+  sum.setColumnWidth(6, 360);
+  sum.setFrozenRows(2);
+  return '「' + FEEDBACK_SHEET + '」と「' + FEEDBACK_SUMMARY_SHEET + '」を整えました';
+}
+
+// エディタで実行して確かめる用: 1件テスト投稿を書き込み、その行を返す（確認後はその行を消してください）
+function testSubmitFeedback() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var res = submitFeedback(ss, { type: '要望', page: 'テスト', tab: '計算', target: 'テスト項目', mode: '小児', text: '=これはテスト投稿です（消してください）', cid: 'test-device', ver: 'test', ua: 'Mozilla/5.0 (iPhone) Safari/605' });
+  var sh = ss.getSheetByName(FEEDBACK_SHEET);
+  Logger.log(JSON.stringify(res));
+  Logger.log(JSON.stringify(sh.getRange(sh.getLastRow(), 1, 1, sh.getLastColumn()).getValues()[0]));
+  return res;
 }

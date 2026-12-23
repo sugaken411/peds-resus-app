@@ -1,4 +1,6 @@
-<!doctype html><html lang="ja" data-theme="light"><head><title>スコア・計算ツール</title><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html lang="ja" data-theme="light"><head><title>スコア・計算ツール</title><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><script src="js/feedback.js"></script>
+<script>window.addEventListener('DOMContentLoaded',()=>{if(window.Feedback)Feedback.init({api:"https://script.google.com/macros/s/AKfycbxlI9ltio6I-drOn95L8qJ5zhNnVEWct96HA5GaBuknUqw2HSxgfGbOb51pfjch0fEbVQ/exec",page:"scores",pageLabel:"スコアツール集",ctx:()=>({tab:curToolName()})})});</script>
+</head><body>
 
 <title>救急スコアツール集</title>
 <style>
@@ -442,7 +444,11 @@ function renderMain(){
   builders[current](main);
 
   main.appendChild((()=>{const f=document.createElement('footer');f.className='foot';f.innerHTML='入力内容はこの端末内でのみ計算され、送信・保存はされません。<br>救急スコアツール集 v1.0 &middot; ' + TOOLS.reduce((s,g)=>s+g.items.length,0) + 'ツール収録';return f;})());
+  if(window.Feedback){const fb=document.createElement('div');fb.className='foot';fb.style.marginTop='0';
+    fb.innerHTML='このツールのおかしな点・質問・要望は <button type="button" class="fb-open">💬 エラー・質問・要望を送る</button>（書いた内容だけが送られます）';
+    fb.querySelector('button').onclick=()=>Feedback.open({target:curToolName()});main.appendChild(fb);}
 }
+function curToolName(){for(const g of TOOLS)for(const i of g.items)if(i.id===current)return i.name;return current}
 
 // ---------- JCS ----------
 function buildJCS(main){
