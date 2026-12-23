@@ -4,7 +4,7 @@
 //   ctx() は { tab, mode, weight } を返す関数（今どのタブか等。無ければ省略可）。
 //   Feedback.open({ target }) で、項目名を入れた状態で開く。Feedback.button(label, target) はボタンのHTML。
 (function () {
-  var APP_VERSION = 'pocket-v6';
+  var APP_VERSION = 'pocket-v7';
   var TYPES = [
     ['エラー', '🐞 エラー・おかしな表示'],
     ['質問', '❓ 質問'],
@@ -55,9 +55,16 @@
     '.fb-open{border:1px solid rgba(60,60,67,.2);background:#fff;border-radius:999px;padding:6px 11px;font-size:.8rem;color:var(--accent,#2e7d5b)}' +
     '.fb-item{display:inline-block;margin-top:6px;border:0;background:none;padding:2px 0;font-size:.75rem;color:var(--accent,#2e7d5b);text-decoration:underline}';
 
+  // ボタンはフォームを開く前から出るので、見た目のCSSは読み込んだ時点で入れる
+  function injectCss() {
+    if (document.getElementById('fb-css') || !document.head) return;
+    var st = document.createElement('style'); st.id = 'fb-css'; st.textContent = CSS; document.head.appendChild(st);
+  }
+  injectCss();
+
   function build() {
     if (document.getElementById('fb-back')) return;
-    var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+    injectCss();
     var d = document.createElement('div'); d.className = 'fb-back'; d.id = 'fb-back';
     d.innerHTML = '<div class="fb-sheet" role="dialog" aria-modal="true" aria-labelledby="fb-title">' +
       '<h3 id="fb-title">💬 エラー・質問・要望を送る<button type="button" aria-label="閉じる" data-fb="close">×</button></h3>' +
