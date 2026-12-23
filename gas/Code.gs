@@ -1197,6 +1197,7 @@ function setupFeedbackSheets() {
   q('❓ 未対応の質問', L('種別') + " = '質問' and " + L('状態') + " = '未対応'", start + 40);
   q('💡 要望', L('種別') + " = '要望'", start + 70);
   q('💬 感想', L('種別') + " = '感想'", start + 100);
+  sum.getRange(9, 1, Math.max(sum.getMaxRows() - 8, 1), 1).setNumberFormat('yyyy/mm/dd hh:mm');  // 一覧の受付日時を日付で表示
   sum.setColumnWidth(6, 360);
   sum.setFrozenRows(2);
   return '「' + FEEDBACK_SHEET + '」と「' + FEEDBACK_SUMMARY_SHEET + '」を整えました';
