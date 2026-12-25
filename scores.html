@@ -111,7 +111,7 @@ nav.side{
   .navlist-wrap.collapsed-mobile{display:none;}
 }
 
-main{padding:36px 40px 96px; max-width:760px;}
+main{padding:36px 40px 96px; max-width:760px; min-width:0;}
 @media (max-width:860px){main{padding:24px 18px 72px;}}
 
 .disclaimer{
@@ -267,6 +267,9 @@ const TOOLS = [
     {id:'sirs', name:'SIRSスコア', app:'heli'},
     {id:'curb65', name:'CURB-65スコア', app:'heli'},
   ]},
+  {group:'薬剤換算', items:[
+    {id:'steroid', name:'ステロイド換算・使い分け', app:'both'},
+  ]},
   {group:'外傷重症度・トリアージ', items:[
     {id:'iss', name:'AIS / ISS 重症度トレーナー', app:'heli'},
     {id:'jtas', name:'JTAS簡易目安(主訴+バイタルサイン)', app:'heli'},
@@ -404,6 +407,7 @@ function head(title, sub, app){
 
 // 出典の1行から開けるリンクを作る: PMID→PubMed、英文献→PubMed検索、和文の文献・ガイドライン→Web検索。説明文(年の無い行)はリンクなし
 function srcLink(l){
+  if(/<a /.test(String(l)))return ''; // 行の中に直接リンクがあるときは検索リンクを付けない
   const t=String(l).replace(/<[^>]+>/g,'');const st='target="_blank" rel="noopener" style="margin-left:6px;white-space:nowrap"';
   const pm=t.match(/PMID:?\s*(\d{5,9})/i);
   if(pm)return ` <a href="https://pubmed.ncbi.nlm.nih.gov/${pm[1]}/" ${st}>PubMed↗</a>`;
@@ -439,7 +443,7 @@ function renderMain(){
     fisher: buildFisher, huntHess: buildHuntHess, wfns: buildWFNS, wellspe: buildWellsPE,
     geneva: buildGeneva, perc: buildPERC, heart: buildHEART, timi: buildTIMI,
     sirs: buildSIRS, curb65: buildCURB65,
-    iss: buildISS, jtas: buildJTAS, jtasPeds: buildJTASPeds,
+    iss: buildISS, jtas: buildJTAS, jtasPeds: buildJTASPeds, steroid: buildSteroid,
   };
   builders[current](main);
 
@@ -743,6 +747,67 @@ function buildBaxter(main){
   card.querySelectorAll('input').forEach(i=>i.addEventListener('input', update));
   update();
   main.appendChild(sourceBox(['Baxter CR, Shires T. Physiological response to crystalloid resuscitation of severe burns. Ann N Y Acad Sci. 1968;150(3):874-894.','日本熱傷学会 熱傷診療ガイドライン改訂第3版(輸液療法の項)。小児は加えて維持輸液(Holliday-Segar式)を上乗せする点に注意。']));
+}
+
+// ---------- ステロイド換算・使い分け ----------
+// 換算量は臨床で広く使われる値。資料により幅がある薬は表に併記する。フルドロコルチゾンは抗炎症目的で使わないため換算しない
+const STEROIDS=[
+  {n:'ヒドロコルチゾン', b:'ソル・コーテフ、ハイドロコートン、コートリル', eq:20, gc:'1', mc:'1', bio:'8〜12時間', pl:'1.5〜2時間'},
+  {n:'プレドニゾロン', b:'水溶性プレドニン、プレドニン', eq:5, gc:'4', mc:'0.8', bio:'12〜36時間', pl:'2〜4時間'},
+  {n:'メチルプレドニゾロン', b:'ソル・メドロール、メドロール', eq:4, gc:'5', mc:'0.5', bio:'12〜36時間', pl:'3時間前後'},
+  {n:'デキサメタゾン', b:'デキサート、デカドロン', eq:0.75, gc:'25〜30', mc:'ほぼ0', bio:'36〜72時間', pl:'3〜4時間', r:'0.5〜0.75'},
+  {n:'ベタメタゾン', b:'リンデロン', eq:0.6, gc:'25〜30', mc:'ほぼ0', bio:'36〜72時間', pl:'5時間前後', r:'0.5〜0.75'},
+];
+function buildSteroid(main){
+  main.appendChild(head('ステロイド換算・使い分け', '全身投与ステロイドの等価用量(抗炎症作用)と、成人救急での選び方', 'both'));
+  const card=document.createElement('div');card.className='card';
+  card.innerHTML=`<div class="two-col">
+      <div class="field"><label class="flabel">いま使っている薬</label><select id="stFrom">${STEROIDS.map((s,i)=>`<option value="${i}">${s.n}</option>`).join('')}</select></div>
+      <div class="field"><label class="flabel">量 (mg、1回量でも1日量でも)</label><input type="number" id="stDose" value="200" min="0" step="any" inputmode="decimal"></div>
+    </div><div class="tblwrap" style="overflow-x:auto"><table class="lookup" id="stTbl"></table></div>
+    <div class="small-note">抗炎症作用(糖質コルチコイド作用)だけをそろえた目安です。鉱質コルチコイド作用、作用時間、投与経路はそろわないため、副腎不全やショックでは換算量でそのまま置き換えないでください。デキサメタゾンとベタメタゾンの換算量は資料により0.5〜0.75mgの幅があります。</div>`;
+  main.appendChild(card);
+  const f=n=>String(Number(n.toPrecision(3)));
+  function update(){
+    const a=STEROIDS[+card.querySelector('#stFrom').value],v=parseFloat(card.querySelector('#stDose').value);
+    card.querySelector('#stTbl').innerHTML='<tr><th>薬剤</th><th>同等の量</th></tr>'+STEROIDS.map(s=>`<tr class="${s===a?'picked':''}"><td><b>${s.n}</b><br><span style="font-size:11px;color:var(--ink-faint)">${s.b}</span></td><td><b>${v>0?f(v/a.eq*s.eq)+' mg':'--'}</b></td></tr>`).join('');
+  }
+  card.querySelectorAll('input,select').forEach(i=>i.addEventListener('input',update));update();
+
+  const tbl=(title,rows,note)=>{const c=document.createElement('div');c.className='card';
+    c.innerHTML=`<div class="flabel" style="font-weight:600;margin-bottom:8px">${title}</div><div style="overflow-x:auto"><table class="lookup">${rows.map((r,i)=>`<tr>${r.map((x,j)=>i?`<td${j===0&&rows[0][0]==='薬剤'?' style="white-space:nowrap"':''}>${x}</td>`:`<th>${x}</th>`).join('')}</tr>`).join('')}</table></div>${note?`<div class="small-note">${note}</div>`:''}`;main.appendChild(c)};
+  tbl('薬の違い（ヒドロコルチゾン=1とした力価）',[['薬剤','等価量','抗炎症','Na貯留','生物学的半減期','血中半減期'],
+    ...STEROIDS.map(s=>[s.n,(s.r||s.eq)+' mg',s.gc,s.mc,s.bio,s.pl])],
+    'フルドロコルチゾン（フロリネフ、内服）はNa貯留作用を目的に使う薬で、抗炎症の換算には使いません。');
+  tbl('選び方の考え方',[['薬剤','向いている場面','注意'],
+    ['ヒドロコルチゾン','副腎不全・副腎クリーゼ、敗血症性ショック。Na貯留作用があり、作用が短い','高用量ではNa貯留・低K。コハク酸エステル製剤はNSAIDs過敏喘息で避ける'],
+    ['プレドニゾロン','内服への切り替え、継続治療','注射用（コハク酸エステル）はNSAIDs過敏喘息で避ける'],
+    ['メチルプレドニゾロン','喘息増悪、ARDS、パルス療法。Na貯留作用が弱い','コハク酸エステル製剤はNSAIDs過敏喘息で避ける'],
+    ['デキサメタゾン','細菌性髄膜炎、NSAIDs過敏喘息。Na貯留作用がほぼなく長時間作用','副腎不全の補充にはNa貯留作用が足りない。副腎抑制が長い'],
+    ['ベタメタゾン','NSAIDs過敏喘息。性質はデキサメタゾンに近い','同上']]);
+  tbl('病態ごとの用量（成人）',[['病態','薬剤と量','根拠'],
+    ['敗血症性ショック（輸液と昇圧薬に反応しない）','ヒドロコルチゾン 200mg/日（50mgを6時間ごと、または持続静注）。日本版は200〜300mg/日。ノルアドレナリン0.25μg/kg/分以上が4時間以上続くときが開始の目安','SSCG2021、J-SSCG2024 CQ3-8（弱い推奨）。SSCG2026も静注ステロイドを条件付きで推奨。高用量短期（400mg/日超・3日未満）は行わない（SCCM 2024）'],
+    ['副腎クリーゼ','ヒドロコルチゾン 100mg静注、続いて200mg/24時間（翌日100mg/日に減量）。等張食塩水1,000mLを最初の1時間で','Endocrine Society 2016'],
+    ['喘息増悪（NSAIDs過敏の可能性なし）','ヒドロコルチゾン 200〜500mg、またはメチルプレドニゾロン 40〜125mgを点滴。以後ヒドロコルチゾン100〜200mg、またはメチルプレドニゾロン40〜80mgを4〜6時間ごと','喘息予防・管理ガイドライン2024'],
+    ['喘息増悪（NSAIDs過敏あり・不明）','デキサメタゾン 6.6〜9.9mg、またはベタメタゾン 4〜8mgを必要に応じ6時間ごとに点滴。<b>急速静注は禁忌</b>、1〜2時間以上かける','喘息予防・管理ガイドライン2024、厚労省 重篤副作用マニュアル'],
+    ['細菌性髄膜炎','デキサメタゾン 0.15mg/kgを6時間ごと、4日間。初回抗菌薬の前（10〜20分前）か同時に開始。頭部外傷・外科手術後の髄膜炎では推奨されない','細菌性髄膜炎診療ガイドライン2014。2026年版は全成人に推奨し、肺炎球菌・インフルエンザ菌以外と判明したら中止（報道記事で確認）'],
+    ['ARDS','メチルプレドニゾロン換算 1〜2mg/kg/日。30mg/kgの高用量は行わない','ARDS診療ガイドライン2021'],
+    ['重症市中肺炎（細菌性）','投与を推奨。ガイドラインは薬剤・用量を指定していない','SCCM 2024'],
+    ['アナフィラキシー','<b>第一選択はアドレナリン筋注</b>。ステロイドは作用発現に数時間かかり、アドレナリンの代わりにならない','アナフィラキシーガイドライン2022']],
+    '生理的な量（ヒドロコルチゾン15〜25mg/日相当）を超えて3〜4週間以上使った場合は副腎抑制を想定し、急に中止しないでください。適応・用量は添付文書と施設の方針で最終確認してください。');
+  main.appendChild(sourceBox([
+    '<a href="https://academic.oup.com/ejendo/article/190/5/G25/7663654" target="_blank" rel="noopener">ESE/Endocrine Society ステロイド誘発性副腎不全ガイドライン2024</a>（換算表・半減期・副腎抑制）',
+    '<a href="https://www.tmhp.jp/tama/shared/files/010678/att_0000018.pdf" target="_blank" rel="noopener">都立多摩総合医療センター 薬剤科DI室 ステロイド一覧</a>（換算表・力価）',
+    'Evans L, et al. Surviving Sepsis Campaign 2021. doi:10.1097/CCM.0000000000005337',
+    '<a href="https://www.jsicm.org/pdf/cq/J-SSCG2024/J-SSCG2024_Main.pdf" target="_blank" rel="noopener">日本版敗血症診療ガイドライン2024</a>（CQ3-8）',
+    '<a href="https://www.sccm.org/clinical-resources/guidelines/guidelines/surviving-sepsis-campaign-international-guidelines-for-management-of-sepsis-and-septic-shock-2026" target="_blank" rel="noopener">Surviving Sepsis Campaign 2026</a>',
+    '<a href="https://sccm.org/clinical-resources/guidelines/guidelines/use-of-corticosteroids-in-sepsis-ards-cap" target="_blank" rel="noopener">SCCM ステロイド使用ガイドライン2024</a>（敗血症・ARDS・市中肺炎）',
+    '<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4880116/table/T3" target="_blank" rel="noopener">Endocrine Society 原発性副腎不全ガイドライン2016</a>（副腎クリーゼ）',
+    '<a href="https://www.gifu.med.or.jp/file/2026/20260122.pdf" target="_blank" rel="noopener">喘息予防・管理ガイドライン2024を引用した岐阜県の資料</a>',
+    '<a href="https://www.mhlw.go.jp/content/11121000/000842927.pdf" target="_blank" rel="noopener">厚労省 重篤副作用疾患別対応マニュアル（NSAIDsによる喘息発作）</a>',
+    '<a href="https://www.neurology-jp.org/guidelinem/pdf/zuimaku_guide_2014_08.pdf" target="_blank" rel="noopener">細菌性髄膜炎診療ガイドライン2014</a>、<a href="https://www.carenet.com/news/general/carenet/62988" target="_blank" rel="noopener">2026年版の改訂記事</a>',
+    '<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10331964/" target="_blank" rel="noopener">ARDS診療ガイドライン2021</a>',
+    '<a href="https://anaphylaxis-guideline.jp/wp-content/uploads/2023/03/guideline_slide2022.pdf" target="_blank" rel="noopener">アナフィラキシーガイドライン2022</a>']));
 }
 
 // ---------- CCHR ----------
