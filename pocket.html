@@ -257,7 +257,7 @@ const ERAS_PEDS = [
   ['6-9歳(学童前半)',72,119],['10-12歳(学童後半)',120,155],['中学生',156,191],['高校生',192,216]
 ];
 const ERAS_ADULT = [['10代後半',192,227],['20-40代',240,599],['50-60代',600,839],['70代以上',840,1100]];
-const ADULT_CATS = ['蘇生/ACLS','外傷','周産期','中毒','熱傷','脳卒中','敗血症・ショック','その他'];
+const ADULT_CATS = ['蘇生/ACLS','外傷','周産期','中毒','熱傷','脳卒中','痙攣重積','敗血症・ショック','鎮痛・鎮静','ステロイド','その他'];
 const SECTIONS = [['cpa','🚨 CPA'],['fav','⭐ お気に入り'],['single','💉 単発薬'],['cont','⏱ 持続薬'],['equip','🩺 物品サイズ']];
 const KINDS = [['set','セット'],['drug','薬剤'],['equip','物品'],['test','検査値'],['tool','スコア'],['doc','資料']];
 
@@ -494,7 +494,7 @@ function contFormula(d,s,w){
   const hu=DrugCalc.head(u),au=DrugCalc.contAmountUnit(d);let k=1;
   if(hu!==au){if(MASS_F[hu]&&MASS_F[au])k=MASS_F[au]/MASS_F[hu];else return '';}
   const perH=s*(perKg?w:1)*(perMin?60:1),conc=d.concMg/d.concVol*k;
-  return `${fmt(s,3)} ${esc(d.unit)}${perKg?` × ${fmt(w,1)}kg`:''}${perMin?' × 60分':''} = ${fmt(perH,3)} ${esc(hu)}/h ÷ ${fmt(conc,3)} ${esc(hu)}/mL = ${fmt(r,2)} mL/h`;
+  return `${fmt(s,3)} ${esc(d.unit)}${perKg?` × ${fmt(w,1)}kg`:'（体重によらない量）'}${perMin?' × 60分':''} = ${fmt(perH,3)} ${esc(hu)}/h ÷ ${fmt(conc,3)} ${esc(hu)}/mL = ${fmt(r,2)} mL/h`;
 }
 
 // ---------- データの出どころ（どのデータをどのシートから読んでいるか）と編集リンク ----------
@@ -622,7 +622,7 @@ function adultCalc(q){
     const drugs=rows.filter(a=>(a.kind==='単発薬'&&S.sections.includes('single'))||(a.kind==='持続薬'&&S.sections.includes('cont')));
     const eqs=S.sections.includes('equip')?equipGroups(rows.filter(a=>a.kind==='物品')):[];
     const docs=rows.filter(a=>a.kind==='資料');
-    const body=drugs.map(drugItem).join('')+eqs.map(equipItem).join('')+docs.map(docItem).join('');
+    const body=drugs.map(drugItem).join('')+eqs.map(equipItem).join('')+docs.map(docItem).join('')+(c==='ステロイド'?(window.SCORE_TOOLS||[]).filter(t=>t[0]==='steroid').map(toolLink).join(''):'');
     if(body)html+=`<details class="acc" ${q||S.adultCat?'open':''}><summary>${esc(c)}<span class="cnt">${drugs.length+eqs.length+docs.length}</span></summary><div class="acc-body">${body}</div></details>`});
   return html||'<div class="card empty">該当なし</div>';
 }
