@@ -49,8 +49,8 @@
   }
   var gasApi = {
     login: function (email, pass) { return gasPost({ action: 'auth_login', email: email, password: pass }).then(function (r) { if (r.status !== 'success') throw { code: r.code, message: r.message }; gasSet(r); }); },
-    signup: function (email, pass, name) { return gasPost({ action: 'auth_register', email: email, password: pass, name: name }).then(function (r) { if (r.status !== 'success') throw { message: r.message }; }); },
-    reset: function (email) { return gasPost({ action: 'auth_request_reset', email: email }).then(function (r) { if (r.status !== 'success') throw { message: r.message }; }); },
+    signup: function (email, pass, name) { return gasPost({ action: 'auth_register', email: email, password: pass, name: name }).then(function (r) { if (r.status !== 'success') throw { message: r.message }; return r; }); },
+    reset: function (email) { return gasPost({ action: 'auth_request_reset', email: email }).then(function (r) { if (r.status !== 'success') throw { message: r.message }; return r; }); },
     logout: function () { gasSet(null); return Promise.resolve(); },
     logoutAll: function () { var a = gasSaved(); return gasPost({ action: 'auth_logout_all', idToken: a ? a.token : '' }).then(function () { gasSet(null); }); },
     // account.html から（メールのリンク）
@@ -142,7 +142,7 @@
         if (tab === 'signup') h += '<label>ユーザー名（表示用・任意）</label><input id="au-name" type="text" maxlength="30" autocomplete="nickname">';
         h += '<label>メールアドレス</label><input id="au-email" type="email" autocomplete="email">' +
           '<label>パスワード' + (tab === 'signup' ? '（英字と数字を混ぜて8文字以上）' : '') + '</label><input id="au-pass" type="password" autocomplete="' + (tab === 'signup' ? 'new-password' : 'current-password') + '">' +
-          '<button class="au-go" data-a="' + tab + '">' + (tab === 'signup' ? '登録する（確認メールが届きます）' : 'ログイン') + '</button>';
+          '<button class="au-go" data-a="' + tab + '">' + (tab === 'signup' ? (MODE === 'gas' ? '登録する' : '登録する（確認メールが届きます）') : 'ログイン') + '</button>';
         if (tab === 'login') h += '<button class="au-sub" data-t="reset">パスワードを忘れたとき</button>';
         else h += '<p class="au-note">' + (MODE === 'gas' ? 'パスワードはそのまま保存せず、元に戻せない形（ハッシュ）にしてから管理者のスプレッドシートに保存します。他のサービスと同じパスワードは使わないでください。' : 'パスワードはこのアプリのシートには保存されません（Googleの認証サービスが管理します）。') + '登録すると、お気に入り・メモを他の端末と同期できます。振り返りで削除などをするには、管理者がこのメールアドレスに権限を付ける必要があります。</p>';
       }
@@ -185,7 +185,7 @@
     if (a === 'login') { if (!email || !pass) return setMsg('メールアドレスとパスワードを入れてください', false); p = gasApi.login(email, pass).then(function () { close(); }); }
     else if (a === 'signup') {
       if (pass.length < 8 || !/[A-Za-z]/.test(pass) || !/[0-9]/.test(pass)) return setMsg('パスワードは英字と数字を混ぜて8文字以上にしてください', false);
-      p = gasApi.signup(email, pass, val('au-name')).then(function () { setMsg('確認メールを送りました。メールのリンクを24時間以内に開くと使えるようになります', true); });
+      p = gasApi.signup(email, pass, val('au-name')).then(function (r) { setMsg((r && r.message) || '登録を受け付けました', true); });
     }
     else if (a === 'reset') { if (!email) return setMsg('メールアドレスを入れてください', false); p = gasApi.reset(email).then(function () { setMsg('登録があれば、パスワードを作り直すメールを送りました（30分有効）', true); }); }
     else if (a === 'logout') p = gasApi.logout().then(function () { close(); });

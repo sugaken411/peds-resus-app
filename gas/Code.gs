@@ -1,4 +1,4 @@
-// バージョン: V6.60 (スプレッドシートとGASのアカウント: 登録・確認メール・ログイン・再設定・ロック)
+// バージョン: V6.61 (メールなしの登録: 管理者がシートで「有効」にして承認。メール確認は ACCOUNT_MAIL=1 で有効)
 // ※このファイルはリポジトリ管理用のミラーです。実際の反映には
 //   script.google.com のプロジェクトに貼り付けて「新しいデプロイ」または
 //   既存デプロイの「新バージョン」として公開する必要があります。
@@ -1404,6 +1404,10 @@ var PBKDF2_ITER = 3000;            // 1回のログインで繰り返す回数�
 var SESSION_DAYS = 30;
 var LOCK_AFTER = 5, LOCK_MIN = 15;
 var MAIL_PER_ADDR_HOUR = 3, MAIL_PER_DAY = 60;
+var SIGNUP_PER_DAY = 30; // メールなしの登録申請の1日の上限（シートが埋まらないように）
+// 確認メール・再設定メールを使うか。スクリプト プロパティ ACCOUNT_MAIL=1 で使う（メール送信の許可が必要）。
+// 使わないときは、登録すると「承認待ち」になり、管理者が「アカウント」シートの状態を「有効」にすると使える。
+function accountMailOn_() { return PropertiesService.getScriptProperties().getProperty('ACCOUNT_MAIL') === '1'; }
 var APP_ACCOUNT_URL = 'https://sugaken411.github.io/peds-resus-app/account.html';
 var ACC_EMAIL_RE = /^[^\s@,;<>"']{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
 
@@ -1530,14 +1534,26 @@ function handleAuthAction_(ss, p) {
       var name = fbClean(p.name, 30);
       var a = accFind_(ss, email);
       if (a.v && String(safeGet(a.v, a.hm, '状態')) === '有効') return { status: "error", message: "このメールアドレスはすでに登録されています。ログインしてください" };
+      if (!accountMailOn_()) {
+        // メールなし: 管理者の承認で使えるようにする。申請中の行は上書きしない（他人がパスワードを差し替えられないように）
+        if (a.v) return { status: "error", message: "このメールアドレスは登録の申請中です。管理者の承認をお待ちください（やり直すときは管理者に連絡してください）" };
+        var sc = CacheService.getScriptCache(), sk = 'accsignup_' + Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyyMMdd");
+        var sn = Number(sc.get(sk) || 0);
+        if (sn >= SIGNUP_PER_DAY) return { status: "error", message: "今日の登録申請が多いため、明日もう一度お試しください" };
+        sc.put(sk, String(sn + 1), 86400);
+        a.sh.appendRow(createRowData(a.hm, { 'メールアドレス': email, 'ユーザー名': name, 'パスワード': hashPassword_(p.password), '状態': '承認待ち', '失敗回数': 0, 'トークン版': 1, '登録日時': nowStr_() }));
+        return { status: "success", approval: true, message: "登録を受け付けました。管理者が承認すると、このメールアドレスとパスワードでログインできます" };
+      }
       if (!mailAllowed_(email)) return { status: "error", message: "確認メールを送れる回数を超えました。1時間ほどあけてお試しください" };
       var hash = hashPassword_(p.password);
       if (a.row === -1) {
         a.sh.appendRow(createRowData(a.hm, { 'メールアドレス': email, 'ユーザー名': name, 'パスワード': hash, '状態': '確認待ち', '失敗回数': 0, 'トークン版': 1, '登録日時': nowStr_() }));
       } else { accSet_(a, 'パスワード', hash); accSet_(a, 'ユーザー名', name); accSet_(a, '状態', '確認待ち'); }
       var vt = signTok_({ p: 'verify', e: email, h: hash.slice(-16), exp: Date.now() + 24 * 3600000 });
-      sendAccMail_(email, 'メールアドレスの確認', (name ? name + ' さん\n\n' : '') + '登録ありがとうございます。次のリンクを24時間以内に開くと、アカウントが使えるようになります。\n\n' + APP_ACCOUNT_URL + '#verify=' + vt);
-      return { status: "success" };
+      try {
+        sendAccMail_(email, 'メールアドレスの確認', (name ? name + ' さん\n\n' : '') + '登録ありがとうございます。次のリンクを24時間以内に開くと、アカウントが使えるようになります。\n\n' + APP_ACCOUNT_URL + '#verify=' + vt);
+      } catch (me) { Logger.log('確認メール送信失敗: ' + me); return { status: "error", message: "確認メールを送れませんでした。時間をおいてお試しください" }; }
+      return { status: "success", message: "確認メールを送りました。メールのリンクを24時間以内に開くと使えるようになります" };
     }
     if (act === 'auth_verify') {
       var o = readTok_(p.token, 'verify');
@@ -1561,16 +1577,20 @@ function handleAuthAction_(ss, p) {
         if (fails >= LOCK_AFTER) { accSet_(a3, 'ロック解除', Date.now() + LOCK_MIN * 60000); return { status: "error", code: "locked", message: "何度も間違えたため、" + LOCK_MIN + "分ほどログインできません" }; }
         return ng;
       }
-      if (String(safeGet(a3.v, a3.hm, '状態')) !== '有効') return { status: "error", code: "unverified", message: "メールアドレスの確認がまだです。届いたメールのリンクを開いてください（届かないときは、もう一度「新規登録」してください）" };
+      var st3 = String(safeGet(a3.v, a3.hm, '状態'));
+      if (st3 === '承認待ち') return { status: "error", code: "pending", message: "管理者の承認待ちです。承認されるとログインできます" };
+      if (st3 !== '有効' && st3 !== '確認待ち') return { status: "error", code: "disabled", message: "このアカウントは今使えません。管理者に連絡してください" };
+      if (st3 !== '有効') return { status: "error", code: "unverified", message: "メールアドレスの確認がまだです。届いたメールのリンクを開いてください（届かないときは、もう一度「新規登録」してください）" };
       accSet_(a3, '失敗回数', 0); accSet_(a3, 'ロック解除', ''); accSet_(a3, '最終ログイン', nowStr_());
       return sessionFor_(a3, email);
     }
     if (act === 'auth_request_reset') {
+      if (!accountMailOn_()) return { status: "error", message: "今はメールを送っていません。パスワードを忘れたときは管理者に連絡してください（管理者がアカウントの行を消すと、もう一度登録できます）" };
       var a4 = accFind_(ss, email);
       // 登録の有無を外から分からないよう、いつも同じ返事にする
       if (a4.v && String(safeGet(a4.v, a4.hm, '状態')) === '有効' && mailAllowed_(email)) {
         var rt = signTok_({ p: 'reset', e: email, h: String(safeGet(a4.v, a4.hm, 'パスワード')).slice(-16), exp: Date.now() + 30 * 60000 });
-        sendAccMail_(email, 'パスワードの再設定', 'パスワードを作り直すには、次のリンクを30分以内に開いてください。\n\n' + APP_ACCOUNT_URL + '#reset=' + rt);
+        try { sendAccMail_(email, 'パスワードの再設定', 'パスワードを作り直すには、次のリンクを30分以内に開いてください。\n\n' + APP_ACCOUNT_URL + '#reset=' + rt); } catch (me2) { Logger.log('再設定メール送信失敗: ' + me2); }
       }
       return { status: "success" };
     }
