@@ -1,6 +1,7 @@
 // アカウント（ログイン・登録・確認メール・パスワード再設定）。全ページ共通。
-// 中身は Firebase Authentication に任せ、パスワードはこのアプリのサーバーやシートには届かない。
-// GAS には IDトークンだけを送り、GAS が Google の窓口で本物か確かめる。
+// mode 'gas': スプレッドシートとGASで管理（GAS の auth_* 。パスワードはGASでソルト＋ペッパー＋繰り返しハッシュ）。
+// mode 'firebase': Firebase Authentication に任せる（後で切り替える用。使い方は同じ）。
+// どちらでも GAS にはログインのトークンだけを送り、GAS が本物か確かめる。
 // 使い方: js/auth-config.js → js/auth.js の順に読み込み、
 //   Auth.mount(要素)            … ログイン状態のボタンを出す
 //   Auth.getToken()             … Promise<IDトークン>（未ログインなら ''）
@@ -10,7 +11,9 @@
 (function () {
   var SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
   var cfg = window.AUTH_CONFIG || {};
-  var enabled = !!(cfg.apiKey && cfg.authDomain && cfg.projectId);
+  var MODE = cfg.mode || (cfg.apiKey ? 'firebase' : '');
+  var enabled = MODE === 'gas' ? !!cfg.gasUrl : MODE === 'firebase' ? !!(cfg.authDomain && cfg.projectId && (cfg.apiKey || cfg.gasUrl)) : false;
+  var GAS_KEY = 'pocket_auth_v1';
   var fb = null, auth = null, user = null, listeners = [], mounts = [], loading = null, readyResolve;
   var ready = new Promise(function (r) { readyResolve = r; });
   if (!enabled) readyResolve(null);
@@ -31,11 +34,37 @@
   };
   function msgOf(e) { return MSG[e && e.code] || ('うまくいきませんでした（' + ((e && e.code) || e) + '）'); }
 
+  // ---------- GAS（シート）でのアカウント ----------
+  function gasPost(body) {
+    return fetch(cfg.gasUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json(); });
+  }
+  function gasSaved() { try { var a = JSON.parse(localStorage.getItem(GAS_KEY) || 'null'); return a && a.token && a.exp > Date.now() ? a : null; } catch (e) { return null; } }
+  function gasSet(res) {
+    if (res) { try { localStorage.setItem(GAS_KEY, JSON.stringify({ token: res.token, email: res.email, name: res.name || '', exp: res.exp, role: res.role || '' })); } catch (e) { } }
+    else { try { localStorage.removeItem(GAS_KEY); } catch (e) { } }
+    var a = gasSaved();
+    user = a ? { uid: a.email, email: a.email, emailVerified: true, name: a.name, role: a.role } : null;
+    readyResolve(user); render(); listeners.forEach(function (fn) { try { fn(user); } catch (e) { } });
+  }
+  var gasApi = {
+    login: function (email, pass) { return gasPost({ action: 'auth_login', email: email, password: pass }).then(function (r) { if (r.status !== 'success') throw { code: r.code, message: r.message }; gasSet(r); }); },
+    signup: function (email, pass, name) { return gasPost({ action: 'auth_register', email: email, password: pass, name: name }).then(function (r) { if (r.status !== 'success') throw { message: r.message }; }); },
+    reset: function (email) { return gasPost({ action: 'auth_request_reset', email: email }).then(function (r) { if (r.status !== 'success') throw { message: r.message }; }); },
+    logout: function () { gasSet(null); return Promise.resolve(); },
+    logoutAll: function () { var a = gasSaved(); return gasPost({ action: 'auth_logout_all', idToken: a ? a.token : '' }).then(function () { gasSet(null); }); },
+    // account.html から（メールのリンク）
+    verify: function (tok) { return gasPost({ action: 'auth_verify', token: tok }).then(function (r) { if (r.status !== 'success') throw { message: r.message }; gasSet(r); }); },
+    setPassword: function (tok, pass) { return gasPost({ action: 'auth_reset_password', token: tok, password: pass }).then(function (r) { if (r.status !== 'success') throw { message: r.message }; gasSet(r); }); }
+  };
+
   function load() {
     if (!enabled) return Promise.resolve(null);
     if (loading) return loading;
-    loading = Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js')]).then(function (m) {
-      var app = m[0].initializeApp({ apiKey: cfg.apiKey, authDomain: cfg.authDomain, projectId: cfg.projectId, appId: cfg.appId });
+    if (MODE === 'gas') { loading = Promise.resolve(true); gasSet(gasSaved()); return loading; }
+    loading = Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), fbApiKey()]).then(function (m) {
+      if (!m[2]) throw new Error('アカウントの設定を受け取れませんでした');
+      var app = m[0].initializeApp({ apiKey: m[2], authDomain: cfg.authDomain, projectId: cfg.projectId, appId: cfg.appId });
       fb = m[1]; auth = fb.getAuth(app); auth.languageCode = 'ja';
       fb.onAuthStateChanged(auth, function (u) {
         user = u ? { uid: u.uid, email: u.email || '', emailVerified: !!u.emailVerified, name: u.displayName || '' } : null;
@@ -47,8 +76,17 @@
     return loading;
   }
 
+  // Firebase のウェブAPIキー（公開されてよい値）は GAS の auth_config から受け取り、端末に覚える（リポジトリに書かない）
+  function fbApiKey() {
+    if (cfg.apiKey) return Promise.resolve(cfg.apiKey);
+    var c = null; try { c = localStorage.getItem('auth_cfg_v1'); } catch (e) { }
+    if (c) return Promise.resolve(c);
+    return gasPost({ action: 'auth_config' }).then(function (r) { var k = r && r.status === 'success' && /^[A-Za-z0-9_-]{20,60}$/.test(r.apiKey || '') ? r.apiKey : ''; if (k) { try { localStorage.setItem('auth_cfg_v1', k); } catch (e) { } } return k; }).catch(function () { return ''; });
+  }
+
   function getToken() {
     if (!enabled) return Promise.resolve('');
+    if (MODE === 'gas') { var a = gasSaved(); if (!a && user) gasSet(null); return Promise.resolve(a ? a.token : ''); }
     return load().then(function () { return ready; }).then(function () {
       return auth && auth.currentUser ? auth.currentUser.getIdToken() : '';
     }).catch(function () { return ''; });
@@ -92,6 +130,7 @@
     if (reason) h += '<p class="au-note">' + esc(reason) + '</p>';
     if (user) {
       h += '<p style="margin:6px 0"><b>' + esc(user.name || user.email) + '</b>' + (user.name ? '<br><small>' + esc(user.email) + '</small>' : '') + '</p>';
+      if (MODE === 'gas') h += '<button class="au-sub" data-a="logoutAll">すべての端末からログアウト</button>';
       if (!user.emailVerified) h += '<p class="au-note" style="color:#b26a00">メールアドレスの確認がまだです。届いたメールのリンクを開いてから「確認済みにする」を押してください。</p><button class="au-sub" data-a="resend">確認メールをもう一度送る</button> <button class="au-sub" data-a="reload">確認済みにする</button>';
       h += '<button class="au-go" data-a="logout" style="background:#6e6e73">ログアウト</button>';
     } else {
@@ -105,7 +144,7 @@
           '<label>パスワード' + (tab === 'signup' ? '（英字と数字を混ぜて8文字以上）' : '') + '</label><input id="au-pass" type="password" autocomplete="' + (tab === 'signup' ? 'new-password' : 'current-password') + '">' +
           '<button class="au-go" data-a="' + tab + '">' + (tab === 'signup' ? '登録する（確認メールが届きます）' : 'ログイン') + '</button>';
         if (tab === 'login') h += '<button class="au-sub" data-t="reset">パスワードを忘れたとき</button>';
-        else h += '<p class="au-note">パスワードはこのアプリのシートには保存されません（Googleの認証サービスが管理します）。登録すると、お気に入り・メモを他の端末と同期できます。振り返りで削除などをするには、管理者がこのメールアドレスに権限を付ける必要があります。</p>';
+        else h += '<p class="au-note">' + (MODE === 'gas' ? 'パスワードはそのまま保存せず、元に戻せない形（ハッシュ）にしてから管理者のスプレッドシートに保存します。他のサービスと同じパスワードは使わないでください。' : 'パスワードはこのアプリのシートには保存されません（Googleの認証サービスが管理します）。') + '登録すると、お気に入り・メモを他の端末と同期できます。振り返りで削除などをするには、管理者がこのメールアドレスに権限を付ける必要があります。</p>';
       }
     }
     h += '<div class="au-msg"></div>';
@@ -116,6 +155,7 @@
 
   function act(a) {
     if (a === 'close') return close();
+    if (MODE === 'gas') return actGas(a);
     if (!auth) return setMsg('アカウント機能を読み込めませんでした。通信を確認してください', false);
     var email = back.querySelector('#au-email') ? val('au-email') : '', pass = back.querySelector('#au-pass') ? back.querySelector('#au-pass').value : '';
     busy(true);
@@ -139,6 +179,22 @@
     if (p) p.catch(function (e) { setMsg(msgOf(e), false); }).then(function () { busy(false); });
   }
 
+  function actGas(a) {
+    var email = back.querySelector('#au-email') ? val('au-email') : '', pass = back.querySelector('#au-pass') ? back.querySelector('#au-pass').value : '';
+    var p;
+    if (a === 'login') { if (!email || !pass) return setMsg('メールアドレスとパスワードを入れてください', false); p = gasApi.login(email, pass).then(function () { close(); }); }
+    else if (a === 'signup') {
+      if (pass.length < 8 || !/[A-Za-z]/.test(pass) || !/[0-9]/.test(pass)) return setMsg('パスワードは英字と数字を混ぜて8文字以上にしてください', false);
+      p = gasApi.signup(email, pass, val('au-name')).then(function () { setMsg('確認メールを送りました。メールのリンクを24時間以内に開くと使えるようになります', true); });
+    }
+    else if (a === 'reset') { if (!email) return setMsg('メールアドレスを入れてください', false); p = gasApi.reset(email).then(function () { setMsg('登録があれば、パスワードを作り直すメールを送りました（30分有効）', true); }); }
+    else if (a === 'logout') p = gasApi.logout().then(function () { close(); });
+    else if (a === 'logoutAll') { if (!confirm('この端末も含め、すべての端末でログアウトします。よろしいですか？')) return; p = gasApi.logoutAll().then(function () { close(); }); }
+    if (!p) return;
+    busy(true); setMsg('処理中…', true);
+    p.catch(function (e) { setMsg((e && e.message) || '通信できませんでした。電波を確認してください', false); }).then(function () { busy(false); });
+  }
+
   function open(why) {
     if (!enabled) { alert('アカウント機能はまだ準備中です'); return; }
     reason = why || ''; tab = 'login'; sheet();
@@ -153,5 +209,5 @@
   }
   function onChange(fn) { listeners.push(fn); if (enabled) load(); }
 
-  window.Auth = { enabled: enabled, ready: ready, load: load, getToken: getToken, onChange: onChange, open: open, mount: mount, get user() { return user; } };
+  window.Auth = { enabled: enabled, mode: MODE, gas: gasApi, ready: ready, load: load, getToken: getToken, onChange: onChange, open: open, mount: mount, get user() { return user; } };
 })();
