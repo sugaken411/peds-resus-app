@@ -106,7 +106,7 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;backgrou
 nav.tabs button{flex:1;border:0;background:none;padding:7px 0 6px;font-size:.68rem;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:1px}
 nav.tabs button .ic{font-size:1.25rem}
 nav.tabs button.on{color:var(--accent);font-weight:700}
-#loader{position:fixed;inset:0;background:rgba(242,242,247,.85);display:flex;align-items:center;justify-content:center;z-index:50;font-size:.9rem;color:var(--sub)}
+#loader{position:fixed;inset:0;background:rgba(242,242,247,.85);display:flex;flex-direction:column;text-align:center;gap:6px;align-items:center;justify-content:center;z-index:50;font-size:.9rem;color:var(--sub)}
 .doc{background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:10px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
 .doc .t{font-weight:700;font-size:.95rem;margin:2px 0 4px}
 .doc .m{font-size:.72rem;color:var(--sub)}
@@ -126,11 +126,11 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 </style>
 </head>
 <body class="mode-peds">
-<div id="loader">マスタを読み込み中…</div>
+<div id="loader">薬剤・物品の一覧を読み込み中…<br><small>はじめて開くときは数秒かかります。2回目からはすぐ開きます</small></div>
 
 <header>
   <div class="hdr">
-    <a href="portal.html" aria-label="ポータルへ">‹ ポータル</a>
+    <a href="index.html" aria-label="トップへ">‹ トップ</a>
     <h1>ポケット支援ツール</h1>
     <div class="seg" id="mode-seg">
       <button data-mode="peds" class="on" onclick="setMode('peds')">小児</button>
@@ -226,7 +226,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
   <div id="lib-docs"></div>
   <details class="acc" open><summary>🧪 検査の基準値（学習用）<span class="cnt" id="test-cnt"></span></summary><div class="acc-body" id="tests-area"></div></details>
   <details class="acc"><summary>❤️ 年齢別バイタルの目安<span class="cnt">小児</span></summary><div class="acc-body" id="vital-area"></div></details>
-  <details class="acc" id="user-acc"><summary>⭐ お気に入り・メモ（この端末）<span class="cnt" id="user-cnt"></span></summary><div class="acc-body" id="user-area"></div></details>
+  <details class="acc" id="user-acc"><summary>⭐ お気に入り・メモ<span class="cnt" id="user-cnt"></span></summary><div class="acc-body" id="user-area"></div></details>
   <details class="acc" id="src-acc"><summary>🗂 データの出どころ・編集<span class="cnt">管理</span></summary><div class="acc-body" id="src-area"></div></details>
   <div class="card"><p class="note">データは作戦盤と同じマスタ（スプレッドシート）から読み込んでいます。<span id="sync-time"></span>
     <button class="chip" onclick="reloadMaster()" style="margin-left:6px">再読込</button></p></div>
@@ -244,6 +244,8 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 <script src="js/drugcalc.js"></script>
 <script src="js/scores-index.js"></script>
 <script src="js/feedback.js"></script>
+<script src="js/auth-config.js"></script>
+<script src="js/auth.js"></script>
 <script>
 const GAS_API_URL = "https://script.google.com/macros/s/AKfycbxlI9ltio6I-drOn95L8qJ5zhNnVEWct96HA5GaBuknUqw2HSxgfGbOb51pfjch0fEbVQ/exec";
 const CACHE_KEY = 'pocket_master_v1', STATE_KEY = 'pocket_state_v1', USER_KEY = 'pocket_user_v1';
@@ -266,23 +268,23 @@ function num(id){const v=String(document.getElementById(id).value||'').replace(/
 function fmt(n,d){if(!isFinite(n))return '--';const r=Number(n.toFixed(d==null?2:d));return String(r)}
 function saveState(){try{const st=Object.assign({},S,{w:document.getElementById('in-w').value,h:document.getElementById('in-h').value,ay:document.getElementById('in-ay').value,am:document.getElementById('in-am').value,dob:document.getElementById('in-dob').value});localStorage.setItem(STATE_KEY,JSON.stringify(st))}catch(e){}}
 
-// ---------- お気に入り・メモ（この端末だけに保存。サーバーには送らない） ----------
+// ---------- お気に入り・メモ（端末に保存。アカウントでログインしたときだけ同期する） ----------
 // キー: モード|種類|名前（種類 d=薬剤 e=物品 s=セット）。名前はシートの表示名なので、表示名を変えると外れる
-let U = { v:1, fav:{}, memo:{} };
+let U = { v:1, fav:{}, memo:{}, favDel:{}, memoDel:{} }; // favDel/memoDel: 外した・消した時刻（同期で他の端末にも反映するため）
 const MEMO_MAX = 300;
 function loadUser(){
-  try{const u=JSON.parse(localStorage.getItem(USER_KEY)||'null');if(u&&typeof u==='object'){U.fav=u.fav||{};U.memo=u.memo||{};U.secAdded=!!u.secAdded}}catch(e){}
+  try{const u=JSON.parse(localStorage.getItem(USER_KEY)||'null');if(u&&typeof u==='object'){U.fav=u.fav||{};U.memo=u.memo||{};U.favDel=u.favDel||{};U.memoDel=u.memoDel||{};U.secAdded=!!u.secAdded;U.persistAsked=!!u.persistAsked}}catch(e){}
   // 前から使っている端末では表示セクションの保存にお気に入りが無いので、一度だけ足す
   if(!U.secAdded){if(!S.sections.includes('fav'))S.sections.splice(S.sections.includes('cpa')?1:0,0,'fav');U.secAdded=true;saveUser();saveState()}
 }
 window.addEventListener('pagehide',()=>{if(memoTimer){clearTimeout(memoTimer);memoTimer=null;saveUser()}});
-function saveUser(){try{localStorage.setItem(USER_KEY,JSON.stringify(U));return true}catch(e){alert('この端末に保存できませんでした（空き容量やプライベートモードを確認してください）');return false}}
+function saveUser(noSync){try{localStorage.setItem(USER_KEY,JSON.stringify(U));if(!noSync)scheduleSync();return true}catch(e){alert('この端末に保存できませんでした（空き容量やプライベートモードを確認してください）');return false}}
 function ukey(kind,name){return S.mode+'|'+kind+'|'+String(name||'').trim()}
 function isFav(k){return !!U.fav[k]}
 function starBtn(kind,name){const k=ukey(kind,name);const on=isFav(k);return `<button class="star ${on?'on':''}" data-k="${esc(k)}" onclick="toggleFav(event,this.dataset.k)" aria-label="${on?'お気に入りから外す':'お気に入りに追加'}" title="${on?'お気に入りから外す':'お気に入りに追加'}">${on?'★':'☆'}</button>`}
 function toggleFav(ev,k){
   if(ev){ev.stopPropagation();ev.preventDefault()}
-  if(U.fav[k])delete U.fav[k];else{U.fav[k]=Date.now();askPersist()}
+  if(U.fav[k]){delete U.fav[k];U.favDel[k]=Date.now()}else{U.fav[k]=Date.now();delete U.favDel[k];askPersist()}
   saveUser();
   document.querySelectorAll('.star').forEach(b=>{if(b.dataset.k===k){const on=isFav(k);b.classList.toggle('on',on);b.textContent=on?'★':'☆';b.setAttribute('aria-label',on?'お気に入りから外す':'お気に入りに追加')}});
   renderFavOnly();renderUserBox();
@@ -291,12 +293,12 @@ function toggleFav(ev,k){
 function askPersist(){try{if(!U.persistAsked&&navigator.storage&&navigator.storage.persist){U.persistAsked=true;navigator.storage.persist().catch(()=>{})}}catch(e){}}
 function memoOf(k){const m=U.memo[k];return m&&m.t?m.t:''}
 function memoBox(kind,name){const k=ukey(kind,name);
-  return `<div class="memo" onclick="event.stopPropagation()"><label>📝 自分用メモ（この端末だけに保存。患者さんの情報は書かないでください）</label><textarea maxlength="${MEMO_MAX}" data-k="${esc(k)}" oninput="saveMemo(this)" placeholder="例: 当院は○○で希釈、上級医に確認">${esc(memoOf(k))}</textarea>${window.Feedback?Feedback.button('💬 この項目のエラー・質問・要望を送る',name):''}</div>`}
+  return `<div class="memo" onclick="event.stopPropagation()"><label>📝 自分用メモ（患者さんの情報は書かないでください）</label><textarea maxlength="${MEMO_MAX}" data-k="${esc(k)}" oninput="saveMemo(this)" placeholder="例: 当院は○○で希釈、上級医に確認">${esc(memoOf(k))}</textarea>${window.Feedback?Feedback.button('💬 この項目のエラー・質問・要望を送る',name):''}</div>`}
 function memoPeek(kind,name){const t=memoOf(ukey(kind,name));return t?`<span class="memo-peek">📝 ${esc(t.split('\n')[0].slice(0,40))}</span>`:''}
 let memoTimer=null;
 function saveMemo(el){
   const k=el.dataset.k;const t=el.value.slice(0,MEMO_MAX);
-  if(t.trim())U.memo[k]={t:t,at:Date.now()};else delete U.memo[k];
+  if(t.trim()){U.memo[k]={t:t,at:Date.now()};delete U.memoDel[k]}else if(U.memo[k]){delete U.memo[k];U.memoDel[k]=Date.now()}
   document.querySelectorAll('.memo textarea').forEach(x=>{if(x!==el&&x.dataset.k===k)x.value=t});
   clearTimeout(memoTimer);memoTimer=setTimeout(()=>{saveUser();renderUserBox()},400);
 }
@@ -305,7 +307,7 @@ function favCount(){const pre=S.mode+'|';return Object.keys(U.fav).filter(k=>k.i
 function missingItem(kind,name){return `<div class="item"><div class="nm">${esc(name)}${starBtn(kind,name)}</div><div class="val"><small>見つかりません</small></div><div class="sub">シートで名前が変わったか、削除された可能性があります。☆で外せます</div></div>`}
 function setsPool(){return S.mode==='adult'?adultRows('セット').map(s=>({name:s.btnName,type:s.category,items:s.items,note:s.note})):M.scenarios}
 function favSectionHtml(q){
-  if(!favCount())return `<details class="acc fav"><summary>⭐ お気に入り<span class="cnt">0</span></summary><div class="acc-body"><div class="empty">項目名の横の ☆ をタップすると、ここにまとまります（この端末だけに保存）</div></div></details>`;
+  if(!favCount())return `<details class="acc fav"><summary>⭐ お気に入り<span class="cnt">0</span></summary><div class="acc-body"><div class="empty">項目名の横の ☆ をタップすると、ここにまとまります</div></div></details>`;
   let body='';
   favKeysOf('s').forEach(n=>{const st=setsPool().find(x=>x.name===n);if(!st){body+=missingItem('s',n);return}if(!matchQ(q,st.name,st.type,st.items.join(' ')))return;
     body+=`<details class="acc" style="box-shadow:none;border:.5px solid var(--line)"><summary>${starBtn('s',n)}🧰 ${esc(n)}<span class="cnt">${st.items.length}項目</span></summary><div class="acc-body">${memoBox('s',n)}${setBody(st)}</div></details>`});
@@ -322,7 +324,7 @@ function renderUserBox(){
   const el=document.getElementById('user-area');if(!el)return;
   const nf=Object.keys(U.fav).length,nm=Object.keys(U.memo).length;
   document.getElementById('user-cnt').textContent=`⭐${nf}・📝${nm}`;
-  el.innerHTML=`<p class="note" style="margin:0 0 8px">お気に入りとメモは<b>この端末のブラウザの中だけ</b>に保存しています。サーバーには送りません。ブラウザのデータ消去や、iPhoneのSafariでしばらく開かなかったときに消えることがあるので、ホーム画面に追加して使い、ときどき書き出して控えを取ってください。</p>
+  el.innerHTML=accountHtml()+`<p class="note" style="margin:0 0 8px">お気に入りとメモは<b>この端末のブラウザの中</b>に保存しています${SY.on?'（ログイン中なのでアカウントにも同期しています）':'。ログインしないかぎりサーバーには送りません'}。ブラウザのデータ消去や、iPhoneのSafariでしばらく開かなかったときに消えることがあるので、ホーム画面に追加して使い、${SY.on?'':'ログインするか、'}ときどき書き出して控えを取ってください。</p>
     <div class="chips"><button class="chip" onclick="exportUser()">⬇️ 書き出す（ファイル）</button><button class="chip" onclick="document.getElementById('user-file').click()">⬆️ 読み込む（追加）</button><button class="chip" onclick="clearUser()">🗑 すべて消す</button></div>
     <input type="file" id="user-file" accept="application/json,.json" style="display:none" onchange="importUser(this)">
     <p class="note" style="margin-top:6px">メモには患者さんの名前・ID・病状など個人が分かることを書かないでください。</p>`;
@@ -341,7 +343,49 @@ function importUser(inp){
     if(saveUser()){renderAll();alert(`読み込みました（お気に入り ${nf}件・メモ ${nm}件を追加・更新）`)}
   }catch(e){alert('このファイルは読み込めません（ポケット支援ツールで書き出したファイルを選んでください）')}};r.readAsText(f);
 }
-function clearUser(){if(!confirm('この端末のお気に入りとメモをすべて消します。元に戻せません。先に書き出しておくと安心です。消しますか？'))return;U.fav={};U.memo={};saveUser();renderAll()}
+function clearUser(){if(!confirm(SY.on?'お気に入りとメモをすべて消します。ログイン中なので、同期している他の端末からも消えます。元に戻せません。先に書き出しておくと安心です。消しますか？':'この端末のお気に入りとメモをすべて消します。元に戻せません。先に書き出しておくと安心です。消しますか？'))return;
+  const now=Date.now();Object.keys(U.fav).forEach(k=>{U.favDel[k]=now});Object.keys(U.memo).forEach(k=>{U.memoDel[k]=now});U.fav={};U.memo={};saveUser();renderAll()}
+
+// ---------- アカウントで同期（js/auth.js。AUTH_CONFIG が空なら何もしない） ----------
+// 起動を重くしないよう、画面は端末の保存分で先に出し、同期はログイン中だけ裏で行う。
+// 項目ごとに新しい方を残す（GAS の mergeUserData_ と同じ規則）。
+let SY={on:false,busy:false,timer:null,last:0,msg:''};
+function mergeUser(a,b){
+  const out={fav:{},favDel:{},memo:{},memoDel:{}},now=Date.now(),keep=90*864e5,re=/^(peds|adult)\|[dse]\|.{1,150}$/;
+  const t=v=>{const n=Number(v);return isFinite(n)&&n>0&&n<now+864e5?n:0};
+  [a,b].forEach(d=>{if(!d||typeof d!=='object')return;
+    ['fav','favDel','memoDel'].forEach(f=>{const src=d[f]&&typeof d[f]==='object'?d[f]:{};Object.keys(src).forEach(k=>{if(re.test(k)&&t(src[k])>(out[f][k]||0))out[f][k]=t(src[k])})});
+    const mm=d.memo&&typeof d.memo==='object'?d.memo:{};Object.keys(mm).forEach(k=>{const m=mm[k];if(!re.test(k)||!m||typeof m.t!=='string'||!m.t.trim())return;const at=t(m.at);if(!out.memo[k]||at>out.memo[k].at)out.memo[k]={t:m.t.slice(0,MEMO_MAX),at:at}})});
+  Object.keys(out.favDel).forEach(k=>{if(out.fav[k]&&out.fav[k]>out.favDel[k])delete out.favDel[k];else{delete out.fav[k];if(now-out.favDel[k]>keep)delete out.favDel[k]}});
+  Object.keys(out.memoDel).forEach(k=>{if(out.memo[k]&&out.memo[k].at>out.memoDel[k])delete out.memoDel[k];else{delete out.memo[k];if(now-out.memoDel[k]>keep)delete out.memoDel[k]}});
+  return out;
+}
+function userData(){return {fav:U.fav,favDel:U.favDel,memo:U.memo,memoDel:U.memoDel}}
+function scheduleSync(){if(!SY.on)return;clearTimeout(SY.timer);SY.timer=setTimeout(doSync,3000)}
+function doSync(){
+  if(!SY.on||SY.busy||!window.Auth)return;SY.busy=true;
+  Auth.getToken().then(tk=>{if(!tk)throw new Error('ログインが切れました');
+    return fetch(GAS_API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'sync_user_data',idToken:tk,data:userData()})})})
+  .then(r=>r.json()).then(res=>{
+    if(res.status!=='success')throw new Error(res.message||'同期できませんでした');
+    const before=JSON.stringify(userData());const m=mergeUser(res.data,userData());
+    U.fav=m.fav;U.favDel=m.favDel;U.memo=m.memo;U.memoDel=m.memoDel;saveUser(true);
+    SY.last=Date.now();SY.msg='';
+    if(JSON.stringify(userData())!==before){renderFavOnly();document.querySelectorAll('.star').forEach(b=>{const on=isFav(b.dataset.k);b.classList.toggle('on',on);b.textContent=on?'★':'☆'})}
+  }).catch(e=>{SY.msg=e.message}).finally(()=>{SY.busy=false;renderUserBox()});
+}
+function accountHtml(){
+  if(!window.Auth||!Auth.enabled)return '';
+  const u=Auth.user;
+  if(!u)return `<p class="note" style="margin:0 0 8px">👤 <button class="chip" onclick="Auth.open('ログインすると、お気に入り・メモを他の端末と同期できます。')">ログイン・新規登録</button> すると、機種変更しても残り、他の端末とも同じになります。</p>`;
+  if(!u.emailVerified)return `<p class="note" style="margin:0 0 8px;color:var(--amber)">👤 ${esc(u.email)}：メールアドレスの確認がまだなので同期していません。<button class="chip" onclick="Auth.open('')">確認する</button></p>`;
+  const d=SY.last?new Date(SY.last):null;
+  return `<p class="note" style="margin:0 0 8px">👤 ${esc(u.name||u.email)} と同期${d?` ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`:'中…'}${SY.msg?`<br><span style="color:var(--red)">${esc(SY.msg)}</span>`:''} <button class="chip" onclick="doSync()">今すぐ同期</button> <button class="chip" onclick="Auth.open('')">アカウント</button><br>同期したお気に入り・メモは、このアプリの管理者のスプレッドシートにも保存されます。</p>`;
+}
+if(window.Auth&&Auth.enabled){
+  Auth.onChange(u=>{SY.on=!!(u&&u.emailVerified);if(SY.on)doSync();renderUserBox()});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&SY.on&&Date.now()-SY.last>60000)doSync()});
+}
 
 // ---------- 起動・マスタ読込 ----------
 window.addEventListener('DOMContentLoaded',()=>{
@@ -354,7 +398,7 @@ window.addEventListener('DOMContentLoaded',()=>{
 });
 function reloadMaster(){
   const s=document.createElement('script'); s.src=GAS_API_URL+'?callback=onMaster&t='+Date.now();
-  s.onerror=()=>{hideLoader();if(!M.drugs.length)document.getElementById('loader').textContent='マスタを読み込めませんでした。通信を確認してください。'};
+  s.onerror=()=>{hideLoader();const st=document.getElementById('sync-time');st.textContent=st.textContent.replace('・最新を確認中…','・通信できず');if(!M.drugs.length)document.getElementById('loader').textContent='マスタを読み込めませんでした。通信を確認してください。'};
   document.body.appendChild(s); setTimeout(hideLoader,15000);
 }
 function onMaster(res){
@@ -363,7 +407,7 @@ function onMaster(res){
 }
 function applyMaster(r,at,cached){
   M.drugs=r.drugs||[];M.equipment=r.equipment||[];M.scenarios=r.scenarios||[];M.weightMaster=r.weightMaster||[];M.pewsMaster=r.pewsMaster||[];M.tests=r.tests||[];M.settings=r.settings||{};M.adult=r.adult||[];M.library=r.library||[];
-  const d=new Date(at);document.getElementById('sync-time').textContent=`（${cached?'保存データ':'同期'} ${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}）`;
+  const d=new Date(at);document.getElementById('sync-time').textContent=`（${cached?'保存データ':'同期'} ${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}${cached?'・最新を確認中…':''}）`;
   if(cached)hideLoader(); buildStatic(); recalc();
 }
 function hideLoader(){const l=document.getElementById('loader');if(M.drugs.length||l.textContent.indexOf('読み込めません')<0)l.style.display='none'}

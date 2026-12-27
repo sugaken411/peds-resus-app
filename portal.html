@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#f2f2f7">
-  <title>小児救急・蘇生 Portal</title>
+  <title>小児振り返り（ブリーフィング・デブリーフィング）</title>
   <style>
     :root {
       --bg: #f2f2f7;
@@ -314,9 +314,10 @@
 </div>
 
 <header>
-  <div class="hdr-group"></div>
-  <div class="title-box">小児救急・蘇生 PORTAL <span class="version-tag">Peds 1.0</span></div>
+  <div class="hdr-group"><a class="hdr-btn" href="index.html" style="text-decoration:none">‹ トップ</a></div>
+  <div class="title-box">小児振り返り <span class="version-tag">Peds 1.1</span></div>
   <div class="hdr-group">
+    <span id="auth-slot"></span>
     <button class="hdr-btn" onclick="openModal('manual')">📖 取説</button>
   </div>
 </header>
@@ -325,26 +326,18 @@
   <div id="alert-box" class="alert-box"></div>
 
   <div class="grid-container">
-    <a href="index.html" class="portal-card card-red">
+    <a href="briefing.html" class="portal-card card-red">
       <div class="icon">🚑</div>
       <div class="card-body">
-        <div class="title">事前作戦盤 (ブリーフィング)</div>
+        <div class="title">ブリーフィング（事前作戦盤）</div>
         <div class="desc">患者の年齢・体重から薬剤量・物品サイズを自動計算し、準備指示書(4枚)を作成します。</div>
       </div>
     </a>
     
-    <a href="pocket.html" class="portal-card card-green" style="border-left-color:#2e7d5b;">
-      <div class="icon">🧮</div>
-      <div class="card-body">
-        <div class="title">ポケット支援ツール</div>
-        <div class="desc">体重・年齢・年代のどれかを入れるだけで、薬剤量・物品サイズ・セット・検査値をすぐ参照できます（小児／成人）。</div>
-      </div>
-    </a>
-
     <a href="debriefing.html" class="portal-card card-blue">
       <div class="icon">📝</div>
       <div class="card-body">
-        <div class="title">振り返り (デブリーフィング)</div>
+        <div class="title">デブリーフィング（振り返り）</div>
         <div class="desc">事案のタイムラインや、作戦盤とのギャップ、チーム連携の反省を記録・出力します。</div>
       </div>
     </a>
@@ -374,6 +367,8 @@
     </a>
   </div>
 
+  <p style="font-size:12px; color:var(--sub); margin:4px 2px 14px;">事案の記録には、患者さんの氏名・ID・住所など個人が特定できる情報を書かないでください。事案の削除は、権限を付けたアカウントでログインした人だけができるようにしていきます。</p>
+
   <div class="card-section">
     <div class="section-label">📢 最新のお知らせ</div>
     <div id="news-box" style="font-size:13px; color:var(--sub);">読込中...</div>
@@ -388,7 +383,10 @@
   </div>
 </div>
 
+<script src="js/auth-config.js"></script>
+<script src="js/auth.js"></script>
 <script>
+  if (window.Auth) Auth.mount(document.getElementById('auth-slot'));
   const GAS_API_URL = "https://script.google.com/macros/s/AKfycbxlI9ltio6I-drOn95L8qJ5zhNnVEWct96HA5GaBuknUqw2HSxgfGbOb51pfjch0fEbVQ/exec";
 
   window.onload = () => {
