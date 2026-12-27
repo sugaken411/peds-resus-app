@@ -98,8 +98,9 @@
 </div>
 
 <header>
-  <button type="button" class="hdr-btn" onclick="location.href='portal.html'">◀ ポータル</button>
-  <div class="hdr-title">🔍 事案検索<span class="version-tag">v1.0</span></div>
+  <button type="button" class="hdr-btn" onclick="location.href='portal.html'">◀ 振り返り</button>
+  <div class="hdr-title">🔍 事案検索<span class="version-tag">v1.1</span></div>
+  <span id="auth-slot"></span>
   <button type="button" class="hdr-btn" onclick="fetchData(true)">🔄 更新</button>
 </header>
 
@@ -155,7 +156,10 @@
   <div id="results-area"></div>
 </main>
 
+<script src="js/auth-config.js"></script>
+<script src="js/auth.js"></script>
 <script>
+  if (window.Auth) Auth.mount(document.getElementById('auth-slot'));
   const GAS_API_URL = "https://script.google.com/macros/s/AKfycbxlI9ltio6I-drOn95L8qJ5zhNnVEWct96HA5GaBuknUqw2HSxgfGbOb51pfjch0fEbVQ/exec";
 
   let allResults = [];
@@ -178,7 +182,7 @@
 
   function fetchData(isManual) {
     showLoader(true);
-    fetch(GAS_API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "fetch_history" }) })
+    fetch(GAS_API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "fetch_history", lite: true }) })
       .then(res => res.json())
       .then(res => {
         if (res.status === "not_found") { allResults = []; }
@@ -263,10 +267,15 @@
     const label = r ? `${caseLabel(r)}（${r.date || "日付なし"}）` : id;
     if (!confirm(`この事案を検索一覧から削除しますか？\n\n${label}\n\n※データはスプレッドシートに残ります（「削除日時」列を空にすると復元できます）。`)) return;
     showLoader(true);
-    fetch(GAS_API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "delete_case", id: id }) })
+    // アカウントの仕組みが有効なときは、ログイン中のIDトークンを付けて送る（GASが権限を確かめる）
+    (window.Auth ? Auth.getToken() : Promise.resolve(''))
+      .then(idToken => fetch(GAS_API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "delete_case", id: id, idToken: idToken }) }))
       .then(res => res.json())
       .then(res => {
-        if (res.status !== "success") throw new Error(res.message || "削除に失敗しました");
+        if (res.status !== "success") {
+          if (res.code === "login_required" && window.Auth && Auth.enabled) { Auth.open("事案を削除するには、権限のあるアカウントでログインしてください。"); throw new Error("ログインが必要です"); }
+          throw new Error(res.message || "削除に失敗しました");
+        }
         allResults = allResults.filter(x => String(x.id) !== id);
         buildFilterChips();
         buildStaffList();
@@ -353,7 +362,7 @@
         ${caseStaffs(r).length ? `<div class="rc-staff">👥 ${escapeHtml(caseStaffs(r).join('、'))}</div>` : ''}
         <div class="rc-actions">
           <button type="button" class="btn-detail" onclick="toggleDetail('${cardId}', '${encodeURIComponent(r.id)}')">📖 振り返り詳細を見る</button>
-          <a class="btn-plan" href="index.html?caseId=${encodeURIComponent(r.id)}">🚑 作戦盤を見る</a>
+          <a class="btn-plan" href="briefing.html?caseId=${encodeURIComponent(r.id)}">🚑 作戦盤を見る</a>
           <a class="btn-edit" href="debriefing.html?id=${encodeURIComponent(r.id)}">✏️ デブリーフィングを開く</a>
           <button type="button" class="btn-del" onclick="deleteCase('${encodeURIComponent(r.id)}')" title="検索一覧から削除">🗑 削除</button>
         </div>

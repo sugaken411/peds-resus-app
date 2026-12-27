@@ -1,4 +1,4 @@
-// バージョン: V6.57 (使った人からのエラー・質問・要望フォーム submit_feedback を追加)
+// バージョン: V6.58 (事案の1件取得・一覧の軽量化、アカウント（Firebase）での削除制限とお気に入り同期)
 // ※このファイルはリポジトリ管理用のミラーです。実際の反映には
 //   script.google.com のプロジェクトに貼り付けて「新しいデプロイ」または
 //   既存デプロイの「新バージョン」として公開する必要があります。
@@ -340,14 +340,27 @@ function doPost(e) {
     if (parsedPayload.action === "delete_case") {
       var delId = String(parsedPayload.id || '').trim();
       if (!delId) throw new Error("要請番号が指定されていません");
+      // アカウントの仕組みが有効（スクリプトプロパティ FIREBASE_API_KEY あり）なら、
+      // 「アカウント権限」シートで 管理者/削除可 の人だけ削除できる。無効の間は従来どおり
+      var delWho = '';
+      if (authEnabled_()) {
+        var delAcc = verifyAccount_(parsedPayload.idToken);
+        if (!delAcc) return jsonOut_({ status: "error", code: "login_required", message: "削除するにはログインが必要です" });
+        if (!delAcc.emailVerified) return jsonOut_({ status: "error", code: "email_unverified", message: "メールアドレスの確認が済んでいません（届いた確認メールのリンクを開いてください）" });
+        var delRole = accountRole_(ss, delAcc.email);
+        if (delRole !== '管理者' && delRole !== '削除可') return jsonOut_({ status: "error", code: "forbidden", message: "このアカウントには削除の権限がありません（管理者に「アカウント権限」シートへの追加を頼んでください）" });
+        delWho = delAcc.email;
+      }
       var delSheet = ss.getSheetByName('事案アーカイブ');
       if (!delSheet) throw new Error("事案アーカイブが見つかりません");
       var hmDel = ensureColumn(delSheet, '削除日時');
+      if (delWho) hmDel = ensureColumn(delSheet, '削除者');
       var delData = delSheet.getDataRange().getValues(); var delCount = 0;
       var delStamp = Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyy/MM/dd HH:mm:ss");
       for (var dr = 1; dr < delData.length; dr++) {
         if (String(safeGet(delData[dr], hmDel, '要請番号')) === delId) {
           delSheet.getRange(dr + 1, hmDel['削除日時'] + 1).setValue(delStamp); delCount++;
+          if (delWho) delSheet.getRange(dr + 1, hmDel['削除者'] + 1).setValue(delWho);
         }
       }
       if (delCount === 0) throw new Error("該当する事案が見つかりません");
@@ -361,6 +374,11 @@ function doPost(e) {
       var hm = getHeaderMap(dbSheet); var data = dbSheet.getDataRange().getValues(); var results = [];
       var sMonth = parsedPayload.month || ""; var sStaff = parsedPayload.staff || ""; var sKw = parsedPayload.keyword || "";
       var sStatus = parsedPayload.debriefStatus || ""; // "完了" | "未完了" | ""(全て)
+      // exactId: 要請番号が完全一致する1件だけ（作戦盤の復元・振り返りのURL読込用）。
+      //   振り返りの集計もその事案の行だけにして軽くする。
+      // lite: 一覧用。復元用JSON（完全復元用JSON）を返さない（一覧では使わず、通信量の大半を占めるため）
+      var sExact = String(parsedPayload.exactId || '').trim();
+      var sLite = !!parsedPayload.lite;
 
       // 振り返り状況を要請番号ごとに1回だけ集計（完了ステータスの事案IDセットを作成）
       // ついでに、振り返りのタイムラインJSONから実際に投与された薬剤名も
@@ -378,6 +396,7 @@ function doPost(e) {
           for (var j = 1; j < debriefValsForStatus.length; j++) {
             var dRowS = debriefValsForStatus[j];
             var dIdS = safeGet(dRowS, hmDebriefStatus, '要請番号');
+            if (sExact && String(dIdS) !== sExact) continue;
             var dStatusS = String(safeGet(dRowS, hmDebriefStatus, 'ステータス')).trim();
             if (dIdS) debriefStatusMap[dIdS] = dStatusS === '完了' ? '完了' : '未完了';
             if (dIdS) { var dStaffS = [safeGet(dRowS, hmDebriefStatus, '実際の対応スタッフ'), safeGet(dRowS, hmDebriefStatus, '参加スタッフ'), safeGet(dRowS, hmDebriefStatus, '記録者')].join(','); debriefStaffMap[dIdS] = dStaffS; }
@@ -403,6 +422,7 @@ function doPost(e) {
 
       for (var i = 1; i < data.length; i++) {
         var row = data[i]; var id = safeGet(row, hm, '要請番号'); var rawDate = safeGet(row, hm, '搬入日'); var date = formatDateVal(rawDate); var summary = safeGet(row, hm, '概要・経過'); var keywords = safeGet(row, hm, 'キーワード');
+        if (sExact && String(id) !== sExact) continue;
         if (String(safeGet(row, hm, '削除日時')).trim()) continue; // 論理削除済みは検索に出さない
         var title = debriefTitleMap[id] || '';
         if (sKw && id.indexOf(sKw) === -1 && summary.indexOf(sKw) === -1 && keywords.indexOf(sKw) === -1 && title.indexOf(sKw) === -1) continue;
@@ -424,7 +444,7 @@ function doPost(e) {
         results.push({
           id: id, title: title, date: date, age: safeGet(row, hm, '年齢/月齢'), weight: safeGet(row, hm, '計算体重'), sex: safeGet(row, hm, '性別'), summary: summary, keywords: keywords, preTx: safeGet(row, hm, '搬入前処置'), protocol: safeGet(row, hm, '想定シナリオ・薬剤物品詳細'), vitals: safeGet(row, hm, 'バイタル'), pat: safeGet(row, hm, 'PAT'), caseType: safeGet(row, hm, '事案種別'), facility: safeGet(row, hm, '紹介元医療機関'), debriefStatus: debriefStatus,
           roles: { leader: safeGet(row, hm, '統括'), airway: safeGet(row, hm, '気道管理'), cpr: safeGet(row, hm, '胸骨圧迫'), route: safeGet(row, hm, 'ルート・薬剤'), record: safeGet(row, hm, '記録') },
-          fullState: safeGet(row, hm, '完全復元用JSON'),
+          fullState: sLite ? '' : safeGet(row, hm, '完全復元用JSON'),
           usedDrugs: debriefDrugsMap[id] || '',
           debriefStaffs: debriefStaffMap[id] || ''
         });
@@ -616,6 +636,19 @@ function doPost(e) {
     // 9. 使った人からのエラー・質問・要望・感想（ポケット支援ツール・スコアツールのフォーム）
     if (parsedPayload.action === "submit_feedback") {
       return ContentService.createTextOutput(JSON.stringify(submitFeedback(ss, parsedPayload))).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 10. ログイン中のアカウントの確認（画面の表示用）
+    if (parsedPayload.action === "whoami") {
+      if (!authEnabled_()) return jsonOut_({ status: "success", authEnabled: false });
+      var meAcc = verifyAccount_(parsedPayload.idToken);
+      if (!meAcc) return jsonOut_({ status: "success", authEnabled: true, loggedIn: false });
+      return jsonOut_({ status: "success", authEnabled: true, loggedIn: true, email: meAcc.email, emailVerified: meAcc.emailVerified, role: accountRole_(ss, meAcc.email) || '一般' });
+    }
+
+    // 11. お気に入り・メモの同期（ポケット支援ツール）
+    if (parsedPayload.action === "sync_user_data") {
+      return jsonOut_(syncUserData_(ss, parsedPayload));
     }
 
     // 8. ポータル情報取得（お知らせ・マニュアル・未完了アラート）
@@ -1211,4 +1244,132 @@ function testSubmitFeedback() {
   Logger.log(JSON.stringify(res));
   Logger.log(JSON.stringify(sh.getRange(sh.getLastRow(), 1, 1, sh.getLastColumn()).getValues()[0]));
   return res;
+}
+
+
+// ===================== アカウント（Firebase Authentication） =====================
+// ログイン・登録・確認メール・パスワード再設定は Firebase が受け持ち、パスワードはここに来ない。
+// 画面から届く IDトークンを Google の窓口（accounts:lookup）で確かめ、メールアドレスを得る。
+// スクリプトプロパティ FIREBASE_API_KEY（Firebaseのウェブ用APIキー。公開されてよい値）が
+// 入っていないあいだは、アカウントの仕組みは無効（削除は従来どおり誰でもできる）。
+
+function jsonOut_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function authEnabled_() {
+  return !!PropertiesService.getScriptProperties().getProperty('FIREBASE_API_KEY');
+}
+
+// 戻り値: { uid, email, emailVerified } または null（トークンが無い・期限切れ・偽物）
+function verifyAccount_(idToken) {
+  idToken = String(idToken || '');
+  if (!idToken || idToken.length > 5000) return null;
+  var key = PropertiesService.getScriptProperties().getProperty('FIREBASE_API_KEY');
+  if (!key) return null;
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, idToken);
+  var cacheKey = 'acc_' + Utilities.base64EncodeWebSafe(digest);
+  var cache = CacheService.getScriptCache();
+  var hit = cache.get(cacheKey);
+  if (hit) { try { return JSON.parse(hit); } catch (e) {} }
+  var res = UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(key), {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    payload: JSON.stringify({ idToken: idToken })
+  });
+  if (res.getResponseCode() !== 200) return null;
+  var body; try { body = JSON.parse(res.getContentText()); } catch (e) { return null; }
+  var u = body && body.users && body.users[0];
+  if (!u || !u.localId || u.disabled) return null;
+  var acc = { uid: String(u.localId), email: String(u.email || '').toLowerCase(), emailVerified: !!u.emailVerified };
+  // IDトークンは1時間有効。確かめた結果は5分だけ覚えて、毎回の問い合わせを省く
+  cache.put(cacheKey, JSON.stringify(acc), 300);
+  return acc;
+}
+
+// 「アカウント権限」シート: メールアドレス / 権限（管理者・削除可・閲覧） / 有効（◯で有効） / メモ
+function ensureAccountSheet_(ss) {
+  return ensureSheetWithHeaders(ss, 'アカウント権限', ['メールアドレス', '権限', '有効', 'メモ']);
+}
+function accountRole_(ss, email) {
+  email = String(email || '').trim().toLowerCase();
+  if (!email) return '';
+  var sh = ss.getSheetByName('アカウント権限');
+  if (!sh) return '';
+  var hm = getHeaderMap(sh); var data = sh.getDataRange().getValues();
+  for (var i = 1; i < data.length; i++) {
+    if (String(safeGet(data[i], hm, 'メールアドレス')).trim().toLowerCase() !== email) continue;
+    if (String(safeGet(data[i], hm, '有効')).trim() !== '◯') return '';
+    return String(safeGet(data[i], hm, '権限')).trim();
+  }
+  return '';
+}
+
+// お気に入り・メモ: 端末とシートの内容を、項目ごとに新しい方を残して合わせる。
+// 形 { fav:{キー:時刻}, favDel:{キー:時刻}, memo:{キー:{t,at}}, memoDel:{キー:時刻} }
+var USER_DATA_MAX_CHARS = 45000; // セルは5万字まで
+var USER_KEY_RE = /^(peds|adult)\|[dse]\|.{1,150}$/;
+function mergeUserData_(a, b) {
+  var out = { fav: {}, favDel: {}, memo: {}, memoDel: {} };
+  var now = Date.now(), keepDel = 90 * 24 * 3600 * 1000;
+  function t(v) { var n = Number(v); return isFinite(n) && n > 0 && n < now + 86400000 ? n : 0; }
+  [a, b].forEach(function (d) {
+    if (!d || typeof d !== 'object') return;
+    ['fav', 'favDel', 'memoDel'].forEach(function (f) {
+      var src = d[f] && typeof d[f] === 'object' ? d[f] : {};
+      Object.keys(src).forEach(function (k) { if (USER_KEY_RE.test(k) && t(src[k]) > (out[f][k] || 0)) out[f][k] = t(src[k]); });
+    });
+    var mm = d.memo && typeof d.memo === 'object' ? d.memo : {};
+    Object.keys(mm).forEach(function (k) {
+      var m = mm[k]; if (!USER_KEY_RE.test(k) || !m || typeof m.t !== 'string' || !m.t.trim()) return;
+      var at = t(m.at); if (!out.memo[k] || at > out.memo[k].at) out.memo[k] = { t: m.t.slice(0, 300), at: at };
+    });
+  });
+  Object.keys(out.favDel).forEach(function (k) { if (out.fav[k] && out.fav[k] > out.favDel[k]) delete out.favDel[k]; else { delete out.fav[k]; if (now - out.favDel[k] > keepDel) delete out.favDel[k]; } });
+  Object.keys(out.memoDel).forEach(function (k) { if (out.memo[k] && out.memo[k].at > out.memoDel[k]) delete out.memoDel[k]; else { delete out.memo[k]; if (now - out.memoDel[k] > keepDel) delete out.memoDel[k]; } });
+  return out;
+}
+
+function syncUserData_(ss, p) {
+  if (!authEnabled_()) return { status: "error", code: "auth_disabled", message: "アカウントの仕組みはまだ準備中です" };
+  var acc = verifyAccount_(p.idToken);
+  if (!acc) return { status: "error", code: "login_required", message: "ログインが必要です" };
+  if (!acc.emailVerified) return { status: "error", code: "email_unverified", message: "メールアドレスの確認が済んでいません" };
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return { status: "error", code: "busy", message: "混み合っています。少しあとで同期します" };
+  try {
+    var sh = ensureSheetWithHeaders(ss, '利用者データ', ['利用者ID', 'メールアドレス', '更新日時', 'データ']);
+    var hm = getHeaderMap(sh); var data = sh.getDataRange().getValues(); var rowNo = -1, stored = null;
+    for (var i = 1; i < data.length; i++) {
+      if (String(safeGet(data[i], hm, '利用者ID')) === acc.uid) { rowNo = i + 1; try { stored = JSON.parse(safeGet(data[i], hm, 'データ') || 'null'); } catch (e) { stored = null; } break; }
+    }
+    var merged = mergeUserData_(stored, p.data);
+    var json = JSON.stringify(merged);
+    if (json.length > USER_DATA_MAX_CHARS) return { status: "error", code: "too_large", message: "お気に入り・メモが多すぎて保存できません（メモを減らしてください）" };
+    var stamp = Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyy/MM/dd HH:mm:ss");
+    if (rowNo === -1) {
+      sh.appendRow(createRowData(hm, { '利用者ID': acc.uid, 'メールアドレス': acc.email, '更新日時': stamp, 'データ': "'" + json }));
+    } else if (json !== JSON.stringify(mergeUserData_(stored, null))) {
+      sh.getRange(rowNo, hm['更新日時'] + 1).setValue(stamp);
+      sh.getRange(rowNo, hm['データ'] + 1).setValue("'" + json);
+      if (hm.hasOwnProperty('メールアドレス')) sh.getRange(rowNo, hm['メールアドレス'] + 1).setValue(acc.email);
+    }
+    return { status: "success", data: merged };
+  } finally { lock.releaseLock(); }
+}
+
+// 一度だけエディタから実行: 「アカウント権限」と「利用者データ」のシートを作る
+function setupAccountSheets() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  ensureAccountSheet_(ss);
+  ensureSheetWithHeaders(ss, '利用者データ', ['利用者ID', 'メールアドレス', '更新日時', 'データ']);
+}
+
+// 確認用（エディタから実行）: 同期の合わせ方が期待どおりか
+function testMergeUserData() {
+  var now = Date.now();
+  var a = { fav: { 'peds|d|A': now - 1000 }, favDel: {}, memo: { 'peds|d|A': { t: '古い', at: now - 5000 } }, memoDel: {} };
+  var b = { fav: {}, favDel: { 'peds|d|A': now - 500 }, memo: { 'peds|d|A': { t: '新しい', at: now - 100 } }, memoDel: {} };
+  var m = mergeUserData_(a, b);
+  Logger.log(JSON.stringify(m));
+  if (m.fav['peds|d|A'] || m.memo['peds|d|A'].t !== '新しい') throw new Error('合わせ方がおかしい');
 }

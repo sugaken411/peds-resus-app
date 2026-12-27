@@ -1,0 +1,157 @@
+// アカウント（ログイン・登録・確認メール・パスワード再設定）。全ページ共通。
+// 中身は Firebase Authentication に任せ、パスワードはこのアプリのサーバーやシートには届かない。
+// GAS には IDトークンだけを送り、GAS が Google の窓口で本物か確かめる。
+// 使い方: js/auth-config.js → js/auth.js の順に読み込み、
+//   Auth.mount(要素)            … ログイン状態のボタンを出す
+//   Auth.getToken()             … Promise<IDトークン>（未ログインなら ''）
+//   Auth.onChange(fn)           … ログイン状態が変わったら fn(user|null)
+//   Auth.open('理由の文')       … ログイン画面を開く
+// AUTH_CONFIG.apiKey が空なら Auth.enabled=false で、何も出さない。
+(function () {
+  var SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
+  var cfg = window.AUTH_CONFIG || {};
+  var enabled = !!(cfg.apiKey && cfg.authDomain && cfg.projectId);
+  var fb = null, auth = null, user = null, listeners = [], mounts = [], loading = null, readyResolve;
+  var ready = new Promise(function (r) { readyResolve = r; });
+  if (!enabled) readyResolve(null);
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var MSG = {
+    'auth/invalid-email': 'メールアドレスの形が正しくありません',
+    'auth/missing-password': 'パスワードを入れてください',
+    'auth/weak-password': 'パスワードが短すぎます（8文字以上）',
+    'auth/email-already-in-use': 'このメールアドレスはすでに登録されています。ログインしてください',
+    'auth/invalid-credential': 'メールアドレスかパスワードが違います',
+    'auth/wrong-password': 'メールアドレスかパスワードが違います',
+    'auth/user-not-found': 'メールアドレスかパスワードが違います',
+    'auth/user-disabled': 'このアカウントは止められています',
+    'auth/too-many-requests': '試した回数が多いので、しばらく待ってからお試しください',
+    'auth/network-request-failed': '通信できませんでした。電波を確認してください',
+    'auth/password-does-not-meet-requirements': 'パスワードの条件を満たしていません（英字と数字を混ぜて8文字以上）'
+  };
+  function msgOf(e) { return MSG[e && e.code] || ('うまくいきませんでした（' + ((e && e.code) || e) + '）'); }
+
+  function load() {
+    if (!enabled) return Promise.resolve(null);
+    if (loading) return loading;
+    loading = Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js')]).then(function (m) {
+      var app = m[0].initializeApp({ apiKey: cfg.apiKey, authDomain: cfg.authDomain, projectId: cfg.projectId, appId: cfg.appId });
+      fb = m[1]; auth = fb.getAuth(app); auth.languageCode = 'ja';
+      fb.onAuthStateChanged(auth, function (u) {
+        user = u ? { uid: u.uid, email: u.email || '', emailVerified: !!u.emailVerified, name: u.displayName || '' } : null;
+        readyResolve(user); render();
+        listeners.forEach(function (fn) { try { fn(user); } catch (e) { } });
+      });
+      return auth;
+    }).catch(function (e) { readyResolve(null); console.warn('アカウント機能を読み込めませんでした', e); return null; });
+    return loading;
+  }
+
+  function getToken() {
+    if (!enabled) return Promise.resolve('');
+    return load().then(function () { return ready; }).then(function () {
+      return auth && auth.currentUser ? auth.currentUser.getIdToken() : '';
+    }).catch(function () { return ''; });
+  }
+
+  // ---------- 画面 ----------
+  var CSS = '' +
+    '.au-back{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:120;display:none;align-items:flex-end;justify-content:center}' +
+    '.au-back.on{display:flex}' +
+    '.au-sheet{background:#fff;color:#1c1c1e;width:100%;max-width:440px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom));font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;font-size:15px;line-height:1.45;box-sizing:border-box}' +
+    '@media(min-width:700px){.au-back{align-items:center}.au-sheet{border-radius:16px}}' +
+    '.au-sheet h3{font-size:1rem;margin:0 0 6px;display:flex;align-items:center}' +
+    '.au-sheet h3 button{margin-left:auto;border:0;background:none;font-size:1.3rem;color:#6e6e73;padding:2px 6px}' +
+    '.au-tabs{display:flex;gap:6px;margin:6px 0 10px}' +
+    '.au-tabs button{flex:1;border:1px solid rgba(60,60,67,.2);background:#fff;border-radius:999px;padding:7px 8px;font-size:.82rem;color:#1c1c1e}' +
+    '.au-tabs button.on{background:#2e7d5b;border-color:#2e7d5b;color:#fff}' +
+    '.au-sheet label{display:block;font-size:.75rem;color:#6e6e73;margin:8px 0 3px}' +
+    '.au-sheet input{width:100%;box-sizing:border-box;border:1px solid rgba(60,60,67,.2);border-radius:9px;padding:9px 10px;font:inherit;font-size:.95rem;background:#fafafa}' +
+    '.au-sheet .au-go{width:100%;margin-top:12px;border:0;border-radius:10px;padding:11px 16px;background:#2e7d5b;color:#fff;font-weight:600;font-size:.95rem}' +
+    '.au-sheet .au-go:disabled{opacity:.5}' +
+    '.au-sheet .au-sub{border:0;background:none;color:#2e7d5b;font-size:.8rem;text-decoration:underline;padding:6px 0}' +
+    '.au-sheet .au-note{font-size:.75rem;color:#6e6e73;margin:6px 0}' +
+    '.au-sheet .au-msg{font-size:.82rem;margin-top:8px}.au-msg.ok{color:#2e7d5b}.au-msg.ng{color:#d32f2f}' +
+    '.au-btn{border:1px solid rgba(60,60,67,.25);background:#fff;border-radius:999px;padding:4px 10px;font-size:.78rem;color:#2e7d5b;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}';
+  var back = null, tab = 'login', reason = '';
+  function css() { if (document.getElementById('au-css')) return; var st = document.createElement('style'); st.id = 'au-css'; st.textContent = CSS; document.head.appendChild(st); }
+  function sheet() {
+    if (back) return back;
+    css(); back = document.createElement('div'); back.className = 'au-back';
+    back.addEventListener('click', function (e) { if (e.target === back) close(); });
+    document.body.appendChild(back); return back;
+  }
+  function close() { if (back) back.classList.remove('on'); }
+  function setMsg(t, ok) { var m = back && back.querySelector('.au-msg'); if (m) { m.textContent = t; m.className = 'au-msg ' + (ok ? 'ok' : 'ng'); } }
+  function busy(b) { var g = back && back.querySelector('.au-go'); if (g) g.disabled = b; }
+  function val(id) { var el = back.querySelector('#' + id); return el ? el.value.trim() : ''; }
+
+  function draw() {
+    var b = sheet(), h = '';
+    h += '<h3>👤 アカウント<button aria-label="閉じる" data-a="close">×</button></h3>';
+    if (reason) h += '<p class="au-note">' + esc(reason) + '</p>';
+    if (user) {
+      h += '<p style="margin:6px 0"><b>' + esc(user.name || user.email) + '</b>' + (user.name ? '<br><small>' + esc(user.email) + '</small>' : '') + '</p>';
+      if (!user.emailVerified) h += '<p class="au-note" style="color:#b26a00">メールアドレスの確認がまだです。届いたメールのリンクを開いてから「確認済みにする」を押してください。</p><button class="au-sub" data-a="resend">確認メールをもう一度送る</button> <button class="au-sub" data-a="reload">確認済みにする</button>';
+      h += '<button class="au-go" data-a="logout" style="background:#6e6e73">ログアウト</button>';
+    } else {
+      h += '<div class="au-tabs"><button data-t="login" class="' + (tab === 'login' ? 'on' : '') + '">ログイン</button><button data-t="signup" class="' + (tab === 'signup' ? 'on' : '') + '">新規登録</button></div>';
+      if (tab === 'reset') {
+        h += '<p class="au-note">登録したメールアドレスに、パスワードを作り直すリンクを送ります。</p><label>メールアドレス</label><input id="au-email" type="email" autocomplete="email">' +
+          '<button class="au-go" data-a="reset">リンクを送る</button><button class="au-sub" data-t="login">ログインに戻る</button>';
+      } else {
+        if (tab === 'signup') h += '<label>ユーザー名（表示用・任意）</label><input id="au-name" type="text" maxlength="30" autocomplete="nickname">';
+        h += '<label>メールアドレス</label><input id="au-email" type="email" autocomplete="email">' +
+          '<label>パスワード' + (tab === 'signup' ? '（英字と数字を混ぜて8文字以上）' : '') + '</label><input id="au-pass" type="password" autocomplete="' + (tab === 'signup' ? 'new-password' : 'current-password') + '">' +
+          '<button class="au-go" data-a="' + tab + '">' + (tab === 'signup' ? '登録する（確認メールが届きます）' : 'ログイン') + '</button>';
+        if (tab === 'login') h += '<button class="au-sub" data-t="reset">パスワードを忘れたとき</button>';
+        else h += '<p class="au-note">パスワードはこのアプリのシートには保存されません（Googleの認証サービスが管理します）。登録すると、お気に入り・メモを他の端末と同期できます。振り返りで削除などをするには、管理者がこのメールアドレスに権限を付ける必要があります。</p>';
+      }
+    }
+    h += '<div class="au-msg"></div>';
+    b.innerHTML = '<div class="au-sheet" role="dialog" aria-label="アカウント">' + h + '</div>';
+    b.querySelectorAll('[data-t]').forEach(function (x) { x.onclick = function () { tab = x.getAttribute('data-t'); draw(); }; });
+    b.querySelectorAll('[data-a]').forEach(function (x) { x.onclick = function () { act(x.getAttribute('data-a')); }; });
+  }
+
+  function act(a) {
+    if (a === 'close') return close();
+    if (!auth) return setMsg('アカウント機能を読み込めませんでした。通信を確認してください', false);
+    var email = back.querySelector('#au-email') ? val('au-email') : '', pass = back.querySelector('#au-pass') ? back.querySelector('#au-pass').value : '';
+    busy(true);
+    var p;
+    if (a === 'login') p = fb.signInWithEmailAndPassword(auth, email, pass).then(function () { close(); });
+    else if (a === 'signup') {
+      if (pass.length < 8 || !/[A-Za-z]/.test(pass) || !/[0-9]/.test(pass)) { busy(false); return setMsg('パスワードは英字と数字を混ぜて8文字以上にしてください', false); }
+      var name = val('au-name');
+      p = fb.createUserWithEmailAndPassword(auth, email, pass).then(function (c) {
+        return (name ? fb.updateProfile(c.user, { displayName: name }) : Promise.resolve()).then(function () { return fb.sendEmailVerification(c.user); });
+      }).then(function () { user = user && Object.assign(user, { name: name || user.name }); draw(); setMsg('登録しました。確認メールを送ったので、リンクを開いてください', true); });
+    }
+    else if (a === 'reset') p = fb.sendPasswordResetEmail(auth, email).then(function () { setMsg('登録があれば、パスワードを作り直すメールを送りました', true); });
+    else if (a === 'resend') p = fb.sendEmailVerification(auth.currentUser).then(function () { setMsg('確認メールを送りました', true); });
+    else if (a === 'reload') p = auth.currentUser.reload().then(function () { return auth.currentUser.getIdToken(true); }).then(function () {
+      user.emailVerified = !!auth.currentUser.emailVerified; render(); draw();
+      listeners.forEach(function (fn) { try { fn(user); } catch (e) { } });
+      setMsg(user.emailVerified ? '確認できました' : 'まだ確認されていません。メールのリンクを開いてください', user.emailVerified);
+    });
+    else if (a === 'logout') p = fb.signOut(auth).then(function () { close(); });
+    if (p) p.catch(function (e) { setMsg(msgOf(e), false); }).then(function () { busy(false); });
+  }
+
+  function open(why) {
+    if (!enabled) { alert('アカウント機能はまだ準備中です'); return; }
+    reason = why || ''; tab = 'login'; sheet();
+    load().then(function () { return ready; }).then(function () { draw(); back.classList.add('on'); });
+  }
+
+  function label() { return user ? '👤 ' + (user.name || user.email.split('@')[0]) + (user.emailVerified ? '' : '（未確認）') : '👤 ログイン'; }
+  function render() { mounts.forEach(function (el) { el.innerHTML = '<button type="button" class="au-btn">' + esc(label()) + '</button>'; el.firstChild.onclick = function () { open(''); }; }); }
+  function mount(el) {
+    if (!el || !enabled) return;
+    css(); mounts.push(el); render(); load();
+  }
+  function onChange(fn) { listeners.push(fn); if (enabled) load(); }
+
+  window.Auth = { enabled: enabled, ready: ready, load: load, getToken: getToken, onChange: onChange, open: open, mount: mount, get user() { return user; } };
+})();
