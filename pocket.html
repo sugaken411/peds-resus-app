@@ -554,7 +554,7 @@ const SHEETS={
   L:{book:'17ejBS_Uq6cWxkagnFQknfycbMGnoaV2q7234U5Pwqnc',gid:0,name:'KCH資料アーカイブ「資料データベース」'}};
 function sheetUrl(k,row){const x=SHEETS[k];return `https://docs.google.com/spreadsheets/d/${x.book}/edit#gid=${x.gid}${row?'&range=A'+row:''}`}
 function srcKey(d,isEq){return d.mode?'A':isEq?'E':d.type==='持続薬'?'C':'S'}
-function editLink(d,isEq){if(!S.admin||!d||!d.row)return '';const k=srcKey(d,isEq);return `<a class="ref" href="${sheetUrl(k,d.row)}" onclick="event.stopPropagation()" target="_blank" rel="noopener">✏️ シートで編集（${esc(SHEETS[k].name.replace(/^.*「|」$/g,''))} ${d.row}行）</a>`}
+function editLink(d,isEq){if(!S.admin||!d||!d.row)return '';const k=srcKey(d,isEq);return `<a class="ref" href="master.html?t=${k}&row=${d.row}" onclick="event.stopPropagation()">✏️ アプリで編集</a> <a class="ref" href="${sheetUrl(k,d.row)}" onclick="event.stopPropagation()" target="_blank" rel="noopener">シートで開く（${esc(SHEETS[k].name.replace(/^.*「|」$/g,''))} ${d.row}行）</a>`}
 function renderSrc(){
   const rows=[
     ['薬剤（単発）の量・濃度・上限','S','計算式は js/drugcalc.js（作戦盤と共通）'],
@@ -571,7 +571,7 @@ function renderSrc(){
     rows.map(([what,k,memo])=>`<div class="item"><div class="nm">${esc(what)}</div><div class="val"></div><div class="sub">${esc(SHEETS[k].name)}${memo?' ・ '+esc(memo):''}</div>${S.admin?`<div style="grid-column:1/-1"><a class="ref" href="${sheetUrl(k)}" target="_blank" rel="noopener">✏️ シートを開く</a></div>`:''}</div>`).join('')+
     `<div class="item"><div class="nm">添付文書</div><div class="val"></div><div class="sub">各シートの「YJコード」からPMDAの添付文書ページを開く（「添付文書URL」があればそちらを優先）</div></div>`+
     `<div class="item"><div class="nm">スコア・計算ツール</div><div class="val"></div><div class="sub">scores.html に内蔵（GitHub管理）。各ツールの出典から論文・ガイドラインを開ける</div></div>`+
-    `<label class="note" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" ${S.admin?'checked':''} onchange="S.admin=this.checked;saveState();renderAll()"> 管理モード（各項目とシートに「✏️ シートで編集」リンクを出す）</label>`;
+    `<label class="note" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" ${S.admin?'checked':''} onchange="S.admin=this.checked;saveState();renderAll()"> 管理モード（各項目に「✏️ アプリで編集」「シートで開く」リンクを出す）</label>`;
 }
 // ---------- 添付文書・根拠資料（シートの YJコード/添付文書URL/根拠資料ID 列） ----------
 function refsHtml(d,isEq){

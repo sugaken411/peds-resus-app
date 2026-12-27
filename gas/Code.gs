@@ -1,4 +1,4 @@
-// バージョン: V6.61 (メールなしの登録: 管理者がシートで「有効」にして承認。メール確認は ACCOUNT_MAIL=1 で有効)
+// バージョン: V6.62 (マスタをアプリから編集: master_fetch / master_save / master_history、「無効」列の行は配信しない)
 // ※このファイルはリポジトリ管理用のミラーです。実際の反映には
 //   script.google.com のプロジェクトに貼り付けて「新しいデプロイ」または
 //   既存デプロイの「新バージョン」として公開する必要があります。
@@ -661,6 +661,11 @@ function doPost(e) {
       return jsonOut_(syncUserData_(ss, parsedPayload));
     }
 
+    // 14. マスタの編集（master.html）。ログイン＋「アカウント権限」で 管理者/編集可 の人だけ
+    if (parsedPayload.action === "master_fetch") return jsonOut_(masterFetch_(ss, parsedPayload));
+    if (parsedPayload.action === "master_save") return jsonOut_(masterSave_(ss, parsedPayload));
+    if (parsedPayload.action === "master_history") return jsonOut_(masterHistory_(ss, parsedPayload));
+
     // 8. ポータル情報取得（お知らせ・マニュアル・未完了アラート）
     if (parsedPayload.action === "fetch_portal_data") {
       return ContentService.createTextOutput(JSON.stringify({ status: "success", data: getPortalData(ss) })).setMimeType(ContentService.MimeType.JSON);
@@ -802,7 +807,7 @@ function getAdultData() {
     var hm = getHeaderMap(sh); var vals = sh.getDataRange().getValues();
     for (var i = 1; i < vals.length; i++) {
       var r = vals[i]; var name = String(safeGet(r, hm, '表示名')).trim();
-      if (!name) continue;
+      if (!name || masterOff_(r, hm)) continue;
       var kind = String(safeGet(r, hm, '種別')).trim();
       var pd = parseFloat(safeGet(r, hm, '製品用量')) || 0; var pu = String(safeGet(r, hm, '製品単位')).trim();
       var steps = []; for (var j = 1; j <= 10; j++) { var sv = safeGet(r, hm, 'Step' + j); if (sv !== '' && !isNaN(parseFloat(sv))) steps.push(parseFloat(sv)); }
@@ -886,7 +891,7 @@ function getMasterData() {
     if (sheetVent) {
       var hmV = getHeaderMap(sheetVent); var vVals = sheetVent.getDataRange().getValues();
       for (var i = 1; i < vVals.length; i++) {
-        var r = vVals[i]; if (!r || r.length < 2) continue;
+        var r = vVals[i]; if (!r || r.length < 2 || masterOff_(r, hmV)) continue;
         var maker = String(safeGet(r, hmV, 'メーカー')).trim(); var model = String(safeGet(r, hmV, '機種')).trim();
         if (maker !== "" && model !== "") {
           data.ventilators.push({ maker: maker, model: model, minW: parseFloat(safeGet(r, hmV, '対象体重_下限(kg)')) || 0, maxW: parseFloat(safeGet(r, hmV, '対象体重_上限(kg)')) || 999, desc: String(safeGet(r, hmV, '説明')).trim() });
@@ -916,7 +921,7 @@ function getMasterData() {
     if (sheetStaff) {
       var hmSt = getHeaderMap(sheetStaff); var stVals = sheetStaff.getDataRange().getValues();
       for (var i = 1; i < stVals.length; i++) {
-        var r = stVals[i]; if (!r || r.length < 3) continue;
+        var r = stVals[i]; if (!r || r.length < 3 || masterOff_(r, hmSt)) continue;
         if (hmSt.hasOwnProperty('フルネーム(選択用)') && r[hmSt['フルネーム(選択用)']]) {
           data.staff.push({ displayName: String(safeGet(r, hmSt, 'フルネーム(選択用)')).trim(), lastName: String(safeGet(r, hmSt, '姓')).trim(), dept: String(safeGet(r, hmSt, '所属')), roleType: String(safeGet(r, hmSt, '職種')).trim(), phone: hmSt.hasOwnProperty('番号') ? String(safeGet(r, hmSt, '番号')).trim() : "" });
         }
@@ -928,7 +933,7 @@ function getMasterData() {
     if (sheetSingle) {
       var hm = getHeaderMap(sheetSingle); var vals = sheetSingle.getDataRange().getValues();
       for (var i = 1; i < vals.length; i++) {
-        var r = vals[i]; if (!r || r.length < 5) continue;
+        var r = vals[i]; if (!r || r.length < 5 || masterOff_(r, hm)) continue;
         if (hm.hasOwnProperty('商品名(代表)') && r[hm['商品名(代表)']]) {
           var productDose = (parseFloat(safeGet(r, hm, '製品用量')) || 1) * (String(safeGet(r, hm, '製品単位')).trim().toLowerCase() === 'g' ? 1000 : 1);
           var flagsSingle = readStockFlags(r, hm);
@@ -942,7 +947,7 @@ function getMasterData() {
     if (sheetCont) {
       var hmC = getHeaderMap(sheetCont); var valsC = sheetCont.getDataRange().getValues();
       for (var i = 1; i < valsC.length; i++) {
-        var r = valsC[i]; if (!r || r.length < 5) continue;
+        var r = valsC[i]; if (!r || r.length < 5 || masterOff_(r, hmC)) continue;
         if (hmC.hasOwnProperty('商品名(代表)') && r[hmC['商品名(代表)']]) {
           var productDoseC = (parseFloat(safeGet(r, hmC, '原液薬量')) || 1) * (String(safeGet(r, hmC, '薬量単位')).trim().toLowerCase() === 'g' ? 1000 : 1);
           var steps = []; for (var j = 1; j <= 10; j++) { var stepKey = 'Step' + j; if (hmC.hasOwnProperty(stepKey) && r[hmC[stepKey]] !== "") steps.push(parseFloat(r[hmC[stepKey]])); }
@@ -957,7 +962,7 @@ function getMasterData() {
     if (sheetEq) {
       var hmE = getHeaderMap(sheetEq); var eVals = sheetEq.getDataRange().getValues();
       for (var i = 1; i < eVals.length; i++) {
-        var r = eVals[i]; if (!r || r.length < 3) continue;
+        var r = eVals[i]; if (!r || r.length < 3 || masterOff_(r, hmE)) continue;
         if (hmE.hasOwnProperty('大項目') && r[hmE['大項目']]) {
           // 対象身長・対象年齢はシート上には以前から用意されていたが、
           // これまでgetMasterData()側で読み込んでおらず未使用のまま放置されていた。
@@ -987,9 +992,9 @@ function getMasterData() {
       var firstItemCol = -1;
       for (var hc = 0; hc < headerRowSet.length; hc++) { if (String(headerRowSet[hc]).trim() === '含まれる項目名') { firstItemCol = hc; break; } }
       for (var i = 1; i < sVals.length; i++) {
-        var r = sVals[i]; if (!r || r.length < 2) continue;
+        var r = sVals[i]; if (!r || r.length < 2 || masterOff_(r, hmS)) continue;
         if (hmS.hasOwnProperty('セット名') && r[hmS['セット名']]) {
-          var items = []; if (firstItemCol !== -1) { for (var j = firstItemCol; j < r.length; j++) { if (r[j]) items.push(String(r[j]).trim()); } }
+          var items = []; if (firstItemCol !== -1) { for (var j = firstItemCol; j < r.length; j++) { var hj = String(headerRowSet[j] == null ? '' : headerRowSet[j]).trim(); if (hj !== '' && hj !== '含まれる項目名') continue; if (r[j]) items.push(String(r[j]).trim()); } }
           data.scenarios.push({ name: String(r[hmS['セット名']]).trim(), type: String(safeGet(r, hmS, '区分')), items: items });
         }
       }
@@ -1047,7 +1052,7 @@ function getMasterData() {
       }
       for (var i = dataStartRow; i < tData.length; i++) {
         var r = tData[i]; var name = safeGet(r, hMapTest, '検査項目名');
-        if (name) {
+        if (name && !masterOff_(r, hMapTest)) {
           data.tests.push({ category: safeGet(r, hMapTest, '大項目'), subCategory: safeGet(r, hMapTest, '検体種別'), name: String(name).trim(), min: safeGet(r, hMapTest, '正常値下限'), max: safeGet(r, hMapTest, '正常値上限'), unit: safeGet(r, hMapTest, '単位'), note: safeGet(r, hMapTest, '備考') });
         }
       }
@@ -1299,7 +1304,7 @@ function verifyAccount_(idToken) {
   return acc;
 }
 
-// 「アカウント権限」シート: メールアドレス / 権限（管理者・削除可・閲覧） / 有効（◯で有効） / メモ
+// 「アカウント権限」シート: メールアドレス / 権限（管理者・削除可・編集可・閲覧） / 有効（◯で有効） / メモ。編集可=マスタの編集、削除可=事案の削除、管理者=両方
 function ensureAccountSheet_(ss) {
   return ensureSheetWithHeaders(ss, 'アカウント権限', ['メールアドレス', '権限', '有効', 'メモ']);
 }
@@ -1625,4 +1630,284 @@ function testAccountHash() {
   t = Date.now(); var ok = checkPassword_('test1234', h), ng = checkPassword_('test1235', h); var t2 = Date.now() - t;
   Logger.log('hash ' + t1 + 'ms, check x2 ' + t2 + 'ms, ok=' + ok + ', ng=' + ng);
   if (!ok || ng) throw new Error('照合がおかしい');
+}
+
+
+// ===================== マスタの編集（アプリの「マスタデータ管理」画面 master.html から） =====================
+// ログインして「アカウント権限」シートで 権限=管理者 または 編集可（有効=◯）の人だけが使える。
+// 列は位置＋見出し名で指定し（セットは同じ見出しが並ぶため）、行は読んだときの内容の指紋で
+// 「その間に誰かが変えていないか」を確かめてから書く。変更は1項目ずつ「マスタ変更履歴」に残す。
+// 行は消さず、「無効」列に◯を入れて配信から外す（戻すときは◯を消す）。
+var MASTER_EDIT_ROLES = ['管理者', '編集可'];
+var MASTER_HIST_SHEET = 'マスタ変更履歴';
+var MASTER_HIST_HEADERS = ['日時', '編集者', '表', 'シート', '行', '操作', '名前', '項目', '変更前', '変更後', '理由'];
+var MASTER_OFF_COL = '無効';
+function steps_(n) { var a = []; for (var i = 1; i <= n; i++) a.push('Step' + i); return a; }
+// key: 一覧で名前として出す列 / need: 空にできない列 / num: 数値（0以上）だけの列 / safety: 量・サイズに関わる列（変えるときは理由が必要、2倍以上・半分以下は確認が必要）
+// pairs: [下限,上限] / uniq: 他の有効な行と同じ値にできない列 / list: 同じ見出しが並ぶ列をまとめて扱う / off: 無効にできる
+var MASTER_TABLES = {
+  S: { sheet: 'マスタ＿薬品単発', label: '薬剤（単発）', key: ['表示名', '商品名(代表)'], need: ['商品名(代表)'], uniq: '表示名', off: true,
+    num: ['標準投与量', '製品用量', '製品容量(mL)', '最大投与量(上限)'],
+    safety: ['標準投与量', '投与量単位', '製品用量', '製品単位', '製品容量(mL)', '最大投与量(上限)', '組成・希釈方法'] },
+  C: { sheet: 'マスタ＿薬品持続', label: '薬剤（持続）', key: ['表示名', '商品名(代表)'], need: ['商品名(代表)'], uniq: '表示名', off: true,
+    num: ['原液薬量', '総液量'].concat(steps_(10)),
+    safety: ['原液薬量', '薬量単位', '総液量', '液量単位', '処方単位', '組成・希釈（表示用）'].concat(steps_(10)) },
+  E: { sheet: 'マスタ＿物品', label: '物品', key: ['大項目', 'サイズ・規格'], need: ['大項目'], off: true,
+    num: ['対象体重_下限(kg)', '対象体重_上限(kg)', '対象身長_下限(cm)', '対象身長_上限(cm)', '対象年齢_下限(歳)', '対象年齢_上限(歳)'],
+    safety: ['サイズ・規格', '単位', '対象体重_下限(kg)', '対象体重_上限(kg)', '対象身長_下限(cm)', '対象身長_上限(cm)', '対象年齢_下限(歳)', '対象年齢_上限(歳)'],
+    pairs: [['対象体重_下限(kg)', '対象体重_上限(kg)'], ['対象身長_下限(cm)', '対象身長_上限(cm)'], ['対象年齢_下限(歳)', '対象年齢_上限(歳)']] },
+  SET: { sheet: 'マスタ＿セット', label: 'セット', key: ['セット名'], need: ['セット名'], uniq: 'セット名', off: true, list: '含まれる項目名' },
+  A: { book: 'adult', sheet: '成人データ', label: '成人データ', key: ['表示名'], need: ['表示名'], off: true,
+    num: ['標準投与量', '製品用量', '製品容量(mL)', '最大投与量(上限)', '対象体重_下限(kg)', '対象体重_上限(kg)'].concat(steps_(10)),
+    safety: ['標準投与量', '投与量単位', '製品用量', '製品単位', '製品容量(mL)', '最大投与量(上限)', '組成・希釈', 'サイズ・規格', '対象体重_下限(kg)', '対象体重_上限(kg)'].concat(steps_(10)),
+    pairs: [['対象体重_下限(kg)', '対象体重_上限(kg)']] },
+  VENT: { sheet: 'マスタ＿人工呼吸器', label: '人工呼吸器', key: ['メーカー', '機種'], need: ['メーカー', '機種'], off: true, safety: ['対象体重_下限(kg)', '対象体重_上限(kg)'] },
+  T: { sheet: 'マスタ＿検査', label: '検査の基準値', key: ['検査項目名'], need: ['検査項目名'], off: true, safety: ['正常値下限', '正常値上限', '単位'] },
+  V: { sheet: 'マスタ＿小児基準値', label: '年齢別バイタル', key: ['判定項目', '年齢下限', '年齢上限'], need: ['判定項目'],
+    num: ['年齢下限', '年齢上限', '正常値下限', '正常値上限', 'スコア1しきい値', 'スコア2しきい値', 'スコア3しきい値'],
+    safety: ['年齢下限', '年齢上限', '正常値下限', '正常値上限', 'スコア1しきい値', 'スコア2しきい値', 'スコア3しきい値'],
+    pairs: [['年齢下限', '年齢上限'], ['正常値下限', '正常値上限']] },
+  BW: { sheet: 'マスタ＿体格', label: '体格（年齢→体重・身長）', key: ['月齢'], need: ['月齢'], numRe: '^(月齢|男子_|女子_)', safetyRe: '^(月齢|男子_|女子_)' },
+  TX: { sheet: 'マスタ＿処置', label: '処置', key: ['大項目', '中項目', '選択肢'] },
+  CFG: { sheet: 'マスタ＿設定', label: '計算の設定', key: ['設定キー'], need: ['設定キー'], uniq: '設定キー', safety: ['値'] },
+  STAFF: { sheet: 'マスタ＿スタッフ', label: 'スタッフ', key: ['フルネーム(選択用)', '職種'], need: ['フルネーム(選択用)'], uniq: 'フルネーム(選択用)', off: true }
+};
+
+// 配信（getMasterData / getAdultData）で外す行か
+function masterOff_(r, hm) {
+  if (!hm || !hm.hasOwnProperty(MASTER_OFF_COL)) return false;
+  var v = String(r[hm[MASTER_OFF_COL]] == null ? '' : r[hm[MASTER_OFF_COL]]).trim();
+  return ['◯', '○', '〇', 'TRUE', 'true', '1'].indexOf(v) !== -1;
+}
+
+function mNorm_(v) {
+  if (v === null || v === undefined) return '';
+  if (v instanceof Date) {
+    var hm = Utilities.formatDate(v, "Asia/Tokyo", "HH:mm");
+    return Utilities.formatDate(v, "Asia/Tokyo", hm === '00:00' ? 'yyyy/MM/dd' : 'yyyy/MM/dd HH:mm');
+  }
+  return String(v);
+}
+function mHash_(vals) {
+  var d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(vals), Utilities.Charset.UTF_8);
+  return bytesToHex_(d).slice(0, 20);
+}
+function mClean_(v) {
+  return String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').replace(/\r\n?/g, '\n').trim().slice(0, 3000);
+}
+function mIsNum_(s) { return /^(\d+(\.\d+)?|\.\d+)$/.test(String(s).trim()); }
+// シートに書く値: 数字だけなら数値、それ以外は文字として（日付・数式・%などに化けないよう ' を付ける）
+function mCellVal_(s, numCol) {
+  s = String(s == null ? '' : s);
+  if (s === '') return '';
+  if (numCol) return Number(s);
+  // 先頭が0の番号（電話・コード）や長い数字は文字のまま
+  if (/^-?(0|[1-9]\d{0,13})(\.\d+)?$/.test(s)) return Number(s);
+  return "'" + s;
+}
+function mBook_(conf) { return conf.book === 'adult' ? SpreadsheetApp.openById(ADULT_SHEET_ID) : SpreadsheetApp.getActiveSpreadsheet(); }
+function mIn_(name, list, re) { return (list || []).indexOf(name) !== -1 || (re ? new RegExp(re).test(name) : false); }
+function mConfInfo_(id, conf) {
+  return { id: id, label: conf.label, sheet: conf.sheet, key: conf.key || [], need: conf.need || [], num: conf.num || [], numRe: conf.numRe || '', safety: conf.safety || [], safetyRe: conf.safetyRe || '', pairs: conf.pairs || [], uniq: conf.uniq || '', list: conf.list || '', off: !!conf.off };
+}
+function mTables_() { return Object.keys(MASTER_TABLES).map(function (k) { return { id: k, label: MASTER_TABLES[k].label }; }); }
+
+// ログインと権限の確認。戻り値 { acc, role } または { error }
+function masterAuth_(ss, p) {
+  if (!authEnabled_()) return { error: { status: "error", code: "auth_disabled", message: "アカウントの仕組みが止まっています" } };
+  var acc = verifyAccount_(p.idToken);
+  if (!acc) return { error: { status: "error", code: "login_required", message: "マスタを編集するにはログインが必要です" } };
+  if (!acc.emailVerified) return { error: { status: "error", code: "email_unverified", message: "メールアドレスの確認が済んでいません" } };
+  var role = accountRole_(ss, acc.email);
+  if (MASTER_EDIT_ROLES.indexOf(role) === -1) return { error: { status: "error", code: "forbidden", message: "このアカウントにはマスタを編集する権限がありません（管理者に「アカウント権限」シートで「編集可」を付けてもらってください）", email: acc.email } };
+  return { acc: acc, role: role };
+}
+
+function mReadSheet_(conf) {
+  var sh = mBook_(conf).getSheetByName(conf.sheet);
+  if (!sh) throw new Error('シート「' + conf.sheet + '」が見つかりません');
+  var lastCol = Math.max(sh.getLastColumn(), 1), lastRow = sh.getLastRow();
+  var vals = lastRow > 0 ? sh.getRange(1, 1, lastRow, lastCol).getValues() : [[]];
+  var headers = (vals[0] || []).map(function (h) { return String(h == null ? '' : h).trim(); });
+  return { sh: sh, headers: headers, vals: vals, lastCol: lastCol, lastRow: lastRow };
+}
+function mRowNorm_(row, n) { var out = []; for (var i = 0; i < n; i++) out.push(mNorm_(row ? row[i] : '')); return out; }
+
+function masterFetch_(ss, p) {
+  var au = masterAuth_(ss, p); if (au.error) return au.error;
+  var id = String(p.t || ''); var conf = MASTER_TABLES[id];
+  if (!conf) return { status: "success", tables: mTables_(), role: au.role, email: au.acc.email };
+  var d = mReadSheet_(conf); var rows = [];
+  for (var i = 1; i < d.vals.length; i++) {
+    var v = mRowNorm_(d.vals[i], d.lastCol);
+    if (v.join('') === '') continue;
+    rows.push({ r: i + 1, v: v, h: mHash_(v) });
+  }
+  return { status: "success", tables: mTables_(), role: au.role, email: au.acc.email, conf: mConfInfo_(id, conf), headers: d.headers, rows: rows, gid: d.sh.getSheetId(), book: mBook_(conf).getId() };
+}
+
+function masterHistory_(ss, p) {
+  var au = masterAuth_(ss, p); if (au.error) return au.error;
+  var sh = ss.getSheetByName(MASTER_HIST_SHEET);
+  if (!sh || sh.getLastRow() < 2) return { status: "success", items: [] };
+  var hm = getHeaderMap(sh);
+  var n = Math.min(sh.getLastRow() - 1, 3000);
+  var vals = sh.getRange(sh.getLastRow() - n + 1, 1, n, sh.getLastColumn()).getValues();
+  var label = p.t && MASTER_TABLES[p.t] ? MASTER_TABLES[p.t].label : '';
+  var out = [];
+  for (var i = vals.length - 1; i >= 0 && out.length < 300; i--) {
+    var r = vals[i]; var it = {};
+    MASTER_HIST_HEADERS.forEach(function (h) { it[h] = mNorm_(safeGet(r, hm, h)); });
+    if (label && it['表'] !== label) continue;
+    if (p.row && String(it['行']) !== String(p.row)) continue;
+    out.push(it);
+  }
+  return { status: "success", items: out };
+}
+
+function masterSave_(ss, p) {
+  var au = masterAuth_(ss, p); if (au.error) return au.error;
+  var id = String(p.t || ''); var conf = MASTER_TABLES[id];
+  if (!conf) return { status: "error", message: "編集できない表です" };
+  var op = String(p.op || 'edit');
+  if (['edit', 'add', 'off', 'on'].indexOf(op) === -1) return { status: "error", message: "不明な操作です" };
+  if ((op === 'off' || op === 'on') && !conf.off) return { status: "error", message: "この表は無効にできません" };
+  var reason = mClean_(p.reason).slice(0, 500);
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return { status: "error", code: "busy", message: "混み合っています。少し待ってから保存してください" };
+  try {
+    var d = mReadSheet_(conf); var sh = d.sh; var headers = d.headers; var n = d.lastCol;
+    var rowNo = Number(p.row) || 0; var cur = null;
+    if (op !== 'add' || rowNo) {
+      if (!(rowNo >= 2 && rowNo <= d.lastRow)) return { status: "error", code: "conflict", message: "その行が見つかりません。読み込み直してください" };
+      cur = mRowNorm_(d.vals[rowNo - 1], n);
+      if (op !== 'add' && mHash_(cur) !== String(p.h || '')) return { status: "error", code: "conflict", message: "この行は、開いたあとに別の人かシートで変更されています。最新の内容を読み込み直しました。もう一度確かめて保存してください", row: rowNo, v: cur, h: mHash_(cur) };
+    }
+    var before = op === 'add' ? mRowNorm_(null, n) : cur.slice();
+    var after = before.slice();
+    var changed = {}; // 列番号 → true
+    var changes = Array.isArray(p.changes) ? p.changes : [];
+    if (changes.length > 300) return { status: "error", message: "変更が多すぎます" };
+    for (var i = 0; i < changes.length; i++) {
+      var c = Number(changes[i].c), nm = String(changes[i].name || '').trim();
+      if (!(c >= 0 && c < n) || c !== Math.floor(c)) return { status: "error", code: "columns", message: "列の位置が正しくありません。読み込み直してください" };
+      if (headers[c] !== nm) return { status: "error", code: "columns", message: "シートの列の並びが変わりました（" + nm + "）。読み込み直してください" };
+      if (nm === MASTER_OFF_COL || (conf.list && (nm === conf.list || nm === ''))) continue;
+      var v = mClean_(changes[i].v);
+      if (mIn_(nm, conf.num, conf.numRe) && mIsNum_(v)) v = String(Number(v)); // 数字の列は 0.10 → 0.1 のようにそろえる
+      if (v !== after[c]) { after[c] = v; changed[c] = true; }
+    }
+    // セットの項目（同じ見出しの列が並ぶ）
+    var listCols = [];
+    if (conf.list) {
+      // 最初の「含まれる項目名」から右の、見出しが同じか空の列（見出しの無い列にも項目が入っていることがある）
+      var firstL = headers.indexOf(conf.list);
+      if (firstL !== -1) headers.forEach(function (h, i) { if (i >= firstL && (h === conf.list || h === '')) listCols.push(i); });
+      if (Array.isArray(p.items)) {
+        var items = p.items.map(function (x) { return mClean_(x).slice(0, 200); }).filter(String);
+        if (items.length > 150) return { status: "error", message: "項目が多すぎます（150まで）" };
+        var need = items.length - listCols.length;
+        if (need > 0) {
+          if (!listCols.length) return { status: "error", message: "シートに「" + conf.list + "」の列がありません" };
+          var lastList = listCols[listCols.length - 1];
+          // 最後の項目列のすぐ右に列を足す（右にある「無効」などの列はずれるだけ）
+          sh.insertColumnsAfter(lastList + 1, need);
+          var hdr = []; for (var k = 0; k < need; k++) hdr.push(conf.list);
+          sh.getRange(1, lastList + 2, 1, need).setValues([hdr]);
+          for (var k2 = 0; k2 < need; k2++) { headers.splice(lastList + 1 + k2, 0, conf.list); before.splice(lastList + 1 + k2, 0, ''); after.splice(lastList + 1 + k2, 0, ''); listCols.push(lastList + 1 + k2); }
+          // 足した列より右の列番号が1つずつずれるので、変更済みの印も付け直す
+          var ch2 = {}; Object.keys(changed).forEach(function (c) { c = Number(c); ch2[c > lastList ? c + need : c] = true; }); changed = ch2;
+          n += need;
+        }
+        listCols.forEach(function (col, j) { var nv = items[j] || ''; if (nv !== after[col]) { after[col] = nv; changed[col] = true; } });
+      }
+    }
+    // 無効・有効
+    var offCol = headers.indexOf(MASTER_OFF_COL);
+    if (op === 'off' || op === 'on') {
+      if (offCol === -1) {
+        ensureColumn(sh, MASTER_OFF_COL);
+        headers = mReadSheet_(conf).headers; offCol = headers.indexOf(MASTER_OFF_COL);
+        while (before.length < headers.length) { before.push(''); after.push(''); }
+        n = headers.length;
+      }
+      after[offCol] = op === 'off' ? '◯' : '';
+      if (after[offCol] !== before[offCol]) changed[offCol] = true;
+    }
+    var changedCols = Object.keys(changed).map(Number).sort(function (a, b) { return a - b; });
+    if (!changedCols.length) return { status: "error", code: "no_change", message: "変更がありません" };
+
+    // 確かめる
+    var hIdx = function (name) { return headers.indexOf(name); };
+    var isNumCol = function (name) { return mIn_(name, conf.num, conf.numRe); };
+    var isSafety = function (name) { return mIn_(name, conf.safety, conf.safetyRe); };
+    if (op === 'edit' || op === 'add') {
+      var empty = (conf.need || []).filter(function (nm) { var i = hIdx(nm); return i !== -1 && !after[i]; });
+      if (empty.length) return { status: "error", code: "invalid", message: "「" + empty.join('」「') + "」は空にできません" };
+      var bad = [];
+      headers.forEach(function (nm, i) {
+        if (!isNumCol(nm) || !after[i]) return;
+        if ((op === 'add' || changed[i]) && !mIsNum_(after[i])) bad.push(nm);
+      });
+      if (bad.length) return { status: "error", code: "invalid", message: "「" + bad.join('」「') + "」には0以上の数字だけを入れてください" };
+      var badPair = (conf.pairs || []).filter(function (pr) {
+        var a = hIdx(pr[0]), b = hIdx(pr[1]);
+        return a !== -1 && b !== -1 && mIsNum_(after[a]) && mIsNum_(after[b]) && (changed[a] || changed[b]) && Number(after[a]) > Number(after[b]);
+      });
+      if (badPair.length) return { status: "error", code: "invalid", message: "「" + badPair[0][0] + "」が「" + badPair[0][1] + "」より大きくなっています" };
+    }
+    if (conf.uniq && op !== 'off') {
+      var ui = hIdx(conf.uniq);
+      if (ui !== -1 && after[ui] && (op === 'add' || op === 'on' || changed[ui])) {
+        var oi = headers.indexOf(MASTER_OFF_COL);
+        for (var r = 1; r < d.vals.length; r++) {
+          if (r + 1 === rowNo && op !== 'add') continue;
+          if (oi !== -1 && masterOff_(d.vals[r], { '無効': oi })) continue;
+          if (String(mNorm_(d.vals[r][ui])).trim() === after[ui]) return { status: "error", code: "duplicate", message: "「" + conf.uniq + "」が「" + after[ui] + "」の行がすでにあります（" + (r + 1) + "行目）。名前を変えてください" };
+        }
+      }
+    }
+    var safetyChanged = changedCols.filter(function (i) { return isSafety(headers[i]); });
+    if (safetyChanged.length && op === 'edit' && !reason) {
+      return { status: "error", code: "reason_required", message: "量・サイズに関わる項目（" + safetyChanged.map(function (i) { return headers[i]; }).join('、') + "）を変えるときは、理由（根拠）を書いてください", fields: safetyChanged.map(function (i) { return headers[i]; }) };
+    }
+    if (op === 'add' && !reason && safetyChanged.length) {
+      return { status: "error", code: "reason_required", message: "量・サイズを入れた行を追加するときは、理由（根拠）を書いてください" };
+    }
+    if (op === 'edit') {
+      var big = changedCols.filter(function (i) {
+        if (!isSafety(headers[i]) || !mIsNum_(before[i]) || !mIsNum_(after[i])) return false;
+        var a = Number(before[i]), b = Number(after[i]);
+        if (a === b) return false;
+        if (a === 0 || b === 0) return true;
+        return b / a >= 2 || b / a <= 0.5;
+      });
+      if (big.length && !p.confirmBig) return { status: "error", code: "big_change", message: "値が2倍以上か半分以下に変わる項目があります（" + big.map(function (i) { return headers[i] + ' ' + before[i] + '→' + after[i]; }).join('、') + "）。確認のうえ、もう一度保存してください", fields: big.map(function (i) { return headers[i]; }) };
+    }
+
+    // 書く
+    var target = rowNo;
+    if (op === 'add') {
+      if (rowNo) { sh.insertRowAfter(rowNo); target = rowNo + 1; }
+      else target = Math.max(sh.getLastRow(), 1) + 1;
+      var out = after.map(function (v, i) { return mCellVal_(v, isNumCol(headers[i]) && mIsNum_(v)); });
+      sh.getRange(target, 1, 1, n).setValues([out]);
+    } else {
+      changedCols.forEach(function (i) { sh.getRange(target, i + 1).setValue(mCellVal_(after[i], isNumCol(headers[i]) && mIsNum_(after[i]))); });
+    }
+    SpreadsheetApp.flush();
+
+    // 履歴
+    var keyName = (conf.key || []).map(function (k) { var i = hIdx(k); return i === -1 ? '' : after[i]; }).filter(String).join(' ');
+    var opName = { edit: '修正', add: '追加', off: '無効にした', on: '有効に戻した' }[op];
+    var hist = ensureSheetWithHeaders(ss, MASTER_HIST_SHEET, MASTER_HIST_HEADERS);
+    var hmH = getHeaderMap(hist); var stamp = nowStr_();
+    var lines = changedCols.map(function (i) {
+      return createRowData(hmH, { '日時': stamp, '編集者': au.acc.email, '表': conf.label, 'シート': conf.sheet, '行': target, '操作': opName, '名前': "'" + keyName, '項目': "'" + headers[i], '変更前': before[i] === '' ? '' : "'" + before[i], '変更後': after[i] === '' ? '' : "'" + after[i], '理由': reason ? "'" + reason : '' });
+    });
+    if (lines.length) hist.getRange(hist.getLastRow() + 1, 1, lines.length, lines[0].length).setValues(lines);
+
+    var now = mRowNorm_(sh.getRange(target, 1, 1, n).getValues()[0], n);
+    return { status: "success", row: target, v: now, h: mHash_(now), headers: headers, shifted: op === 'add' && !!rowNo };
+  } finally { lock.releaseLock(); }
 }

@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f2f2f7">
+<title>マスタデータ管理</title>
+<style>
+:root{--bg:#f2f2f7;--card:#fff;--ink:#1c1c1e;--sub:#6e6e73;--line:rgba(60,60,67,.14);--ac:#2e7d5b;--ac-soft:#e3f2ea;--red:#d32f2f;--red-soft:#ffebeb;--amber:#b26a00;--amber-soft:#fff4e0;--safe-top:env(safe-area-inset-top);--safe-bot:env(safe-area-inset-bottom)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;background:var(--bg);color:var(--ink);line-height:1.45;font-size:15px;padding-top:calc(52px + var(--safe-top));padding-bottom:calc(30px + var(--safe-bot));-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{font-size:16px}
+header{position:fixed;top:0;left:0;right:0;z-index:20;padding:calc(8px + var(--safe-top)) 12px 8px;background:rgba(242,242,247,.94);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-bottom:.5px solid var(--line)}
+.hdr{display:flex;align-items:center;gap:8px;max-width:1000px;margin:0 auto}
+.hdr h1{font-size:1rem;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hdr a{font-size:.85rem;color:var(--ac);text-decoration:none;padding:6px 4px}
+main{max-width:1000px;margin:0 auto;padding:10px 12px}
+.card{background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.card h2{font-size:.95rem;margin-bottom:8px}
+.note{font-size:.78rem;color:var(--sub)}
+.warn{font-size:.82rem;color:var(--amber);background:var(--amber-soft);border-radius:8px;padding:7px 9px;margin:6px 0}
+.err{font-size:.85rem;color:var(--red);background:var(--red-soft);border-radius:8px;padding:7px 9px;margin:6px 0}
+.ok{font-size:.85rem;color:var(--ac);background:var(--ac-soft);border-radius:8px;padding:7px 9px;margin:6px 0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 11px;font-size:.84rem;cursor:pointer}
+.chip.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.btn{border:0;border-radius:10px;padding:10px 14px;background:var(--ac);color:#fff;font-weight:600;cursor:pointer}
+.btn.ghost{background:#e9e9ee;color:var(--ink)}
+.btn.red{background:var(--red)}
+.btn:disabled{opacity:.5}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.bar input[type=search]{flex:1;min-width:10em;border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:#fafafa}
+.bar label{font-size:.8rem;color:var(--sub);display:flex;gap:4px;align-items:center}
+.list .it{display:block;width:100%;text-align:left;border:0;border-top:.5px solid var(--line);background:none;padding:9px 2px;cursor:pointer}
+.list .it:first-child{border-top:0}
+.list .it .nm{font-weight:600;font-size:.92rem}
+.list .it .sb{font-size:.76rem;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list .it.off .nm{color:var(--sub);text-decoration:line-through}
+.badge{display:inline-block;font-size:.7rem;border-radius:6px;padding:1px 6px;margin-left:6px;background:#eee;color:var(--sub);font-weight:400;text-decoration:none}
+.badge.off{background:var(--red-soft);color:var(--red)}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:50;display:none;align-items:flex-end;justify-content:center}
+.ov.on{display:flex}
+.sheet{background:#fff;width:100%;max-width:720px;max-height:94vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px 16px calc(16px + var(--safe-bot))}
+@media(min-width:760px){.ov{align-items:center}.sheet{border-radius:16px}}
+.sheet h3{font-size:1rem;display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.sheet h3 .x{margin-left:auto;border:0;background:none;font-size:1.4rem;color:var(--sub);padding:0 6px;cursor:pointer}
+.fld{margin:9px 0}
+.fld label{display:block;font-size:.76rem;color:var(--sub);margin-bottom:3px}
+.fld label .sf{color:var(--amber);font-weight:600}
+.fld label .nd{color:var(--red)}
+.fld input,.fld textarea{width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:#fafafa}
+.fld textarea{min-height:4.2em;resize:vertical}
+.fld.chg input,.fld.chg textarea{border-color:var(--amber);background:var(--amber-soft)}
+.fld .was{font-size:.72rem;color:var(--amber);margin-top:2px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.prev table,.diff table,.hist table{width:100%;border-collapse:collapse;font-size:.8rem}
+.prev th,.prev td,.diff th,.diff td,.hist td,.hist th{border-bottom:.5px solid var(--line);padding:4px 5px;text-align:left;vertical-align:top}
+.prev td.ch{background:var(--amber-soft);font-weight:600}
+.diff td.b{color:var(--sub);text-decoration:line-through}
+.diff td.a{font-weight:600}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.acts .btn{flex:1;min-width:8em}
+.toast{position:fixed;left:50%;bottom:calc(20px + var(--safe-bot));transform:translateX(-50%);background:#1c1c1e;color:#fff;border-radius:10px;padding:9px 14px;font-size:.85rem;z-index:80;display:none;max-width:92vw}
+.small{font-size:.78rem}
+a.lk{color:var(--ac)}
+</style>
+</head>
+<body>
+<header><div class="hdr"><a href="portal.html">‹ 小児振り返り</a><h1>⚙️ マスタデータ管理</h1><span id="auth-slot"></span></div></header>
+<main>
+  <div id="gate" class="card"><p class="note">読み込み中…</p></div>
+  <div id="app" style="display:none">
+    <div class="card">
+      <div class="chips" id="tabs"></div>
+      <div class="bar">
+        <input type="search" id="q" placeholder="名前・区分・備考で絞り込む" oninput="renderList()">
+        <label><input type="checkbox" id="showOff" onchange="renderList()"> 無効も表示</label>
+      </div>
+      <div class="bar">
+        <button class="btn" onclick="openNew()">＋ 行を追加</button>
+        <button class="btn ghost" onclick="openHistory()">🕘 変更履歴</button>
+        <a class="lk small" id="sheetLink" target="_blank" rel="noopener">シートで開く ↗</a>
+        <span class="note" id="count"></span>
+      </div>
+      <p class="note">ここで直した内容は、ポケット支援ツール・作戦盤を次に開いたときに反映されます。量・サイズに関わる項目（⚠）を変えるときは理由（根拠）が必要で、すべての変更が「マスタ変更履歴」シートに残ります。行は消さずに「無効」にできます。</p>
+    </div>
+    <div class="card list" id="list"></div>
+  </div>
+</main>
+
+<div class="ov" id="ov-edit"><div class="sheet" id="edit"></div></div>
+<div class="ov" id="ov-confirm"><div class="sheet" id="confirm"></div></div>
+<div class="ov" id="ov-hist"><div class="sheet" id="hist"></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="js/auth-config.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/drugcalc.js"></script>
+<script>
+const GAS = (window.AUTH_CONFIG || {}).gasUrl;
+const OFF = '無効';
+let T = { tables: [], id: '', conf: null, headers: [], rows: [], gid: 0, book: '', role: '' };
+let E = null; // 編集中 { mode:'edit'|'add', row, h, after, orig:[], items0:[] }
+const qs = new URLSearchParams(location.search);
+let want = { t: qs.get('t') || '', row: Number(qs.get('row')) || 0 };
+
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function toast(t){const el=document.getElementById('toast');el.textContent=t;el.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>el.style.display='none',4000)}
+function show(id,on){document.getElementById('ov-'+id).classList.toggle('on',on!==false)}
+['edit','confirm','hist'].forEach(id=>document.getElementById('ov-'+id).addEventListener('click',e=>{if(e.target.id==='ov-'+id&&id!=='edit')show(id,false)}));
+
+async function api(body){
+  const tok = window.Auth ? await Auth.getToken() : '';
+  const r = await fetch(GAS,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({idToken:tok},body))});
+  return r.json();
+}
+
+// ---------- 入口（ログイン・権限） ----------
+function gate(html){document.getElementById('gate').style.display='block';document.getElementById('gate').innerHTML=html;document.getElementById('app').style.display='none'}
+async function start(){
+  if(!window.Auth||!Auth.enabled){gate('<p>アカウントの仕組みが使えないため、編集できません。</p>');return}
+  if(!start.mounted){Auth.mount(document.getElementById('auth-slot'));start.mounted=1}
+  await Auth.ready;if(seenUser===undefined)seenUser=Auth.user?Auth.user.email:'';
+  if(!Auth.user){gate('<h2>ログインしてください</h2><p class="note" style="margin:6px 0 10px">マスタを編集できるのは、「アカウント権限」シートで「管理者」か「編集可」になっているアカウントだけです。</p><button class="btn" onclick="Auth.open(\'マスタを編集するにはログインしてください\')">👤 ログイン</button>');return}
+  await loadTable(want.t||'S');
+}
+let seenUser;
+if(window.Auth&&Auth.onChange)Auth.onChange(u=>{const em=u?u.email:'';if(seenUser===undefined){seenUser=em;return}if(em===seenUser)return;seenUser=em;E=null;show('edit',false);show('confirm',false);start()});
+
+async function loadTable(id){
+  document.getElementById('list').innerHTML='<p class="note">読み込み中…</p>';
+  let r;
+  try{r=await api({action:'master_fetch',t:id})}catch(e){gate('<p class="err">通信できませんでした。電波を確認して、もう一度開いてください。</p>');return}
+  if(r.status!=='success'){
+    if(r.code==='login_required'){if(window.Auth)Auth.gas.logout();return}
+    gate('<h2>編集できません</h2><p class="err">'+esc(r.message||'読み込めませんでした')+'</p>'+(r.email?'<p class="note">ログイン中: '+esc(r.email)+'</p>':''));return}
+  document.getElementById('gate').style.display='none';document.getElementById('app').style.display='block';
+  T={tables:r.tables,id:id,conf:r.conf,headers:r.headers,rows:r.rows,gid:r.gid,book:r.book,role:r.role};
+  history.replaceState(null,'','?t='+encodeURIComponent(id));
+  document.getElementById('tabs').innerHTML=T.tables.map(t=>`<button class="chip ${t.id===id?'on':''}" onclick="loadTable('${t.id}')">${esc(t.label)}</button>`).join('');
+  document.getElementById('sheetLink').href=`https://docs.google.com/spreadsheets/d/${T.book}/edit#gid=${T.gid}`;
+  renderList();
+  if(want.row){const rw=T.rows.find(x=>x.r===want.row);want.row=0;if(rw)openEdit(rw.r)}
+}
+
+// ---------- 列の扱い ----------
+const col = n => T.headers.indexOf(n);
+function listCols(){const c=T.conf;if(!c.list)return[];const f=T.headers.indexOf(c.list);if(f<0)return[];const out=[];T.headers.forEach((h,i)=>{if(i>=f&&(h===c.list||h===''))out.push(i)});return out}
+function isNum(h){const c=T.conf;return c.num.indexOf(h)>=0||(c.numRe&&new RegExp(c.numRe).test(h))}
+function isSafety(h){const c=T.conf;return c.safety.indexOf(h)>=0||(c.safetyRe&&new RegExp(c.safetyRe).test(h))}
+function isOffRow(v){const i=col(OFF);return i>=0&&['◯','○','〇','TRUE','true','1'].indexOf(String(v[i]||'').trim())>=0}
+function editCols(){const lc=listCols();return T.headers.map((h,i)=>i).filter(i=>T.headers[i]!==''&&T.headers[i]!==OFF&&lc.indexOf(i)<0)}
+function keyName(v){return T.conf.key.map(k=>{const i=col(k);return i<0?'':v[i]}).filter(String).join(' ')||'（名前なし）'}
+function normV(s,i){s=String(s==null?'':s).replace(/\r\n?/g,'\n').trim();if(i!=null&&i>=0&&isNum(T.headers[i])&&/^(\d+(\.\d+)?|\.\d+)$/.test(s))s=String(Number(s));return s}
+function isN(s){return /^(\d+(\.\d+)?|\.\d+)$/.test(String(s).trim())}
+
+function renderList(){
+  const q=document.getElementById('q').value.trim().toLowerCase(),so=document.getElementById('showOff').checked;
+  const hasOff=col(OFF)>=0;
+  const sub=T.headers.map((h,i)=>i).filter(i=>T.conf.key.indexOf(T.headers[i])<0&&T.headers[i]!==OFF&&T.headers[i]!=='No.'&&T.headers[i]!=='').slice(0,4);
+  const rows=T.rows.filter(r=>(so||!isOffRow(r.v))&&(!q||r.v.join(' ').toLowerCase().indexOf(q)>=0));
+  document.getElementById('count').textContent=rows.length+'件'+(hasOff&&!so?`（無効 ${T.rows.filter(r=>isOffRow(r.v)).length}件は非表示）`:'');
+  document.getElementById('list').innerHTML=rows.slice(0,400).map(r=>{
+    const off=isOffRow(r.v);
+    return `<button class="it ${off?'off':''}" onclick="openEdit(${r.r})"><div class="nm">${esc(keyName(r.v))}${off?'<span class="badge off">無効</span>':''}<span class="badge">${r.r}行</span></div><div class="sb">${esc(sub.map(i=>r.v[i]).filter(String).join(' ・ '))}</div></button>`}).join('')+(rows.length>400?'<p class="note">400件まで表示しています。絞り込んでください。</p>':'')||'<p class="note">該当する行がありません</p>';
+}
+
+// ---------- 編集フォーム ----------
+function knownNames(){try{const c=JSON.parse(localStorage.getItem('pocket_master_v1')||'null');const d=c&&c.data;if(!d)return null;const s=new Set();(d.drugs||[]).forEach(x=>{s.add(x.btnName);s.add(x.name)});(d.equipment||[]).forEach(x=>s.add(x.name));return s}catch(e){return null}}
+function openNew(){E={mode:'add',row:0,orig:T.headers.map(()=>''),items0:[]};drawEdit()}
+function openDup(){const v=formValues();E={mode:'add',row:E.row,orig:T.headers.map(()=>''),items0:[],seed:v,seedItems:formItems(),dupOf:E.row};drawEdit()}
+function openEdit(r){const rw=T.rows.find(x=>x.r===r);if(!rw)return;E={mode:'edit',row:rw.r,h:rw.h,orig:rw.v.slice(),items0:listCols().map(i=>rw.v[i]).filter(String)};drawEdit()}
+function drawEdit(msg){
+  const c=T.conf,lc=listCols(),seed=E.seed||E.orig;
+  const dl={};
+  let h=`<h3>${E.mode==='add'?(E.dupOf?'複製して追加（'+E.dupOf+'行目の下）':'行を追加（いちばん下）'):'編集: '+esc(keyName(E.orig))+' <span class="badge">'+E.row+'行</span>'}${E.mode==='edit'&&isOffRow(E.orig)?'<span class="badge off">無効</span>':''}<button class="x" onclick="closeEdit()" aria-label="閉じる">×</button></h3>`;
+  if(msg)h+=msg;
+  if(E.dupOf&&c.uniq)h+=`<div class="warn">「${esc(c.uniq)}」は他の行と同じにできません。名前を変えてから保存してください。</div>`;
+  h+='<div id="fields">';
+  editCols().forEach(i=>{
+    const name=T.headers[i],v=seed[i]||'';
+    const long=/備考|根拠|出典|説明|組成|方法|URL|内容/.test(name)||String(v).length>40||String(v).indexOf('\n')>=0;
+    const vals=[...new Set(T.rows.map(r=>r.v[i]).filter(String))];
+    const useDl=!long&&!isNum(name)&&vals.length>1&&vals.length<=40;
+    if(useDl)dl[i]=vals;
+    const lab=`${isSafety(name)?'<span class="sf">⚠ </span>':''}${esc(name)}${c.need.indexOf(name)>=0?' <span class="nd">*</span>':''}${isNum(name)?' <span class="note">（数字）</span>':''}`;
+    h+=`<div class="fld" data-i="${i}"><label>${lab}</label>${long?`<textarea data-i="${i}" oninput="onField()">${esc(v)}</textarea>`:`<input data-i="${i}" value="${esc(v)}" ${isNum(name)?'inputmode="decimal"':''} ${useDl?`list="dl${i}"`:''} oninput="onField()">`}<div class="was"></div></div>`;
+  });
+  if(lc.length){
+    const items=E.seedItems||E.items0;
+    h+=`<div class="fld" data-list="1"><label>${esc(c.list)}（1行に1つ。ポケットの薬剤・物品の表示名か商品名と同じ名前にすると、セットに中身が出ます）</label><textarea id="items" style="min-height:9em" oninput="onField()">${esc(items.join('\n'))}</textarea><div class="was"></div><div id="itemWarn"></div></div>`;
+  }
+  h+='</div>';
+  Object.keys(dl).forEach(i=>h+=`<datalist id="dl${i}">${dl[i].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`);
+  h+='<div id="prevBox"></div>';
+  h+='<div class="acts"><button class="btn" onclick="askSave()">保存</button><button class="btn ghost" onclick="closeEdit()">閉じる</button></div>';
+  if(E.mode==='edit'){
+    h+='<div class="acts">';
+    if(c.off)h+=isOffRow(E.orig)?'<button class="btn ghost" onclick="askOff(\'on\')">有効に戻す</button>':'<button class="btn ghost" style="color:var(--red)" onclick="askOff(\'off\')">無効にする（配信から外す）</button>';
+    h+='<button class="btn ghost" onclick="openDup()">複製して下に追加</button><button class="btn ghost" onclick="openHistory('+E.row+')">この行の履歴</button></div>';
+    h+=`<p class="note" style="margin-top:8px"><a class="lk" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/${T.book}/edit#gid=${T.gid}&range=A${E.row}">シートでこの行を開く ↗</a></p>`;
+  }
+  document.getElementById('edit').innerHTML=h;show('edit');document.getElementById('edit').scrollTop=0;
+  onField();
+}
+function closeEdit(){if(E&&diffs().length&&!confirm('保存していない変更があります。閉じてよいですか？'))return;E=null;show('edit',false)}
+function formValues(){const v=E.orig.slice();document.querySelectorAll('#fields [data-i]').forEach(el=>{if(el.tagName==='DIV')return;v[Number(el.getAttribute('data-i'))]=el.value});return v}
+function formItems(){const t=document.getElementById('items');return t?t.value.split('\n').map(s=>s.trim()).filter(String):null}
+function diffs(){
+  if(!E)return[];const v=formValues(),out=[];
+  editCols().forEach(i=>{const a=normV(E.orig[i],i),b=normV(v[i],i);if(a!==b)out.push({i,name:T.headers[i],before:a,after:b})});
+  const it=formItems();if(it&&it.join('\n')!==E.items0.join('\n'))out.push({i:-1,name:T.conf.list,before:E.items0.join('、'),after:it.join('、'),list:true});
+  return out;
+}
+function onField(){
+  if(!E)return;const v=formValues(),ds=diffs(),dset=new Set(ds.map(d=>d.i));
+  document.querySelectorAll('#fields .fld').forEach(f=>{
+    const i=f.getAttribute('data-list')?-1:Number(f.getAttribute('data-i'));const on=dset.has(i)&&E.mode==='edit';
+    f.classList.toggle('chg',on);
+    const w=f.querySelector('.was');if(!w)return;
+    let t=on&&i>=0?'変更前: '+(E.orig[i]===''?'（空）':E.orig[i]):'';
+    if(i>=0&&isNum(T.headers[i])&&normV(v[i])&&!isN(v[i]))t=(t?t+' ／ ':'')+'⚠ 数字だけを入れてください';
+    w.textContent=t;w.style.color=t.indexOf('⚠')>=0?'var(--red)':'';
+  });
+  const iw=document.getElementById('itemWarn');
+  if(iw){const it=formItems()||[],kn=knownNames();const miss=kn?it.filter(x=>!kn.has(x)):[];iw.innerHTML=miss.length?`<div class="warn">ポケットに見つからない名前: ${esc(miss.join('、'))}（綴り違いなら中身が出ません）</div>`:''}
+  document.getElementById('prevBox').innerHTML=previewHtml(E.orig,v);
+}
+
+// ---------- 薬剤量の試算（ポケット・作戦盤と同じ計算） ----------
+function g(v,n){const i=col(n);return i<0?'':String(v[i]==null?'':v[i]).trim()}
+function pf(s){const n=parseFloat(s);return isNaN(n)?0:n}
+function drugOf(v){
+  const id=T.id;
+  if(id==='S'){const pu=g(v,'製品単位');return{kind:'s',d:{spec:g(v,'製品用量')+pu,comp:g(v,'組成・希釈方法'),stdDose:pf(g(v,'標準投与量')),unit:g(v,'投与量単位'),concMg:(pf(g(v,'製品用量'))||1)*(pu.toLowerCase()==='g'?1000:1),concVol:pf(g(v,'製品容量(mL)'))||1,maxDose:pf(g(v,'最大投与量(上限)'))||9999}}}
+  if(id==='C'){const steps=[];for(let j=1;j<=10;j++){const s=g(v,'Step'+j);if(s!==''&&!isNaN(parseFloat(s)))steps.push(parseFloat(s))}return{kind:'c',d:{unit:g(v,'処方単位')||'γ',concMg:(pf(g(v,'原液薬量'))||1)*(g(v,'薬量単位').toLowerCase()==='g'?1000:1),concVol:pf(g(v,'総液量'))||1,comp:g(v,'組成・希釈（表示用）'),note:g(v,'備考'),steps}}}
+  if(id==='A'){const kind=g(v,'種別'),pd=pf(g(v,'製品用量')),pu=g(v,'製品単位');const steps=[];for(let j=1;j<=10;j++){const s=g(v,'Step'+j);if(s!==''&&!isNaN(parseFloat(s)))steps.push(parseFloat(s))}
+    if(kind==='持続薬')return{kind:'c',adult:1,d:{unit:g(v,'投与量単位'),concMg:pd,amountUnit:pu,concVol:pf(g(v,'製品容量(mL)')),comp:g(v,'組成・希釈'),note:g(v,'備考'),steps}};
+    if(kind==='単発薬'){const mx=parseFloat(g(v,'最大投与量(上限)'));return{kind:'s',adult:1,d:{spec:pd?pd+pu:'',comp:g(v,'組成・希釈'),stdDose:pf(g(v,'標準投与量')),unit:g(v,'投与量単位'),concMg:pd*(pu.toLowerCase()==='g'?1000:1),concVol:pf(g(v,'製品容量(mL)')),maxDose:isNaN(mx)?9999:mx}}}}
+  return null;
+}
+function calcCells(x){
+  const F=DrugCalc.fmt,out=[];
+  if(x.kind==='s'){(x.adult?[50,70]:[3,10,20,40]).forEach(w=>{const r=DrugCalc.single(x.d,w);out.push({k:w+'kg',t:r?`${F(r.dose,3)} ${r.doseUnit}${r.mL!=null?' = '+F(r.mL,2)+' mL':''}${r.capped?'（上限）':''}`:'計算できません'})})}
+  else{const st=x.d.steps||[];const pick=st.length?[st[0],st[Math.floor((st.length-1)/2)],st[st.length-1]].filter((s,i,a)=>a.indexOf(s)===i):[];const w=x.adult?60:10;
+    out.push({k:'濃度',t:DrugCalc.contConcText(x.d)||'計算できません'});
+    pick.forEach(s=>{const r=DrugCalc.contRate(x.d,s,w);out.push({k:`${w}kg ${s}${x.d.unit}`,t:r!=null?F(r,2)+' mL/h':'計算できません'})})}
+  return out;
+}
+function previewHtml(v0,v1){
+  const a=drugOf(v1);if(!a)return'';
+  const b=E.mode==='edit'?drugOf(v0):null;
+  const ca=calcCells(a),cb=b?calcCells(b):null;
+  let h='<div class="prev card" style="background:#fafafa;margin-top:10px"><h2 style="font-size:.85rem">🧮 この内容での量（ポケット・作戦盤と同じ計算）</h2><table><tr><th></th>'+(cb?'<th>今</th>':'')+'<th>'+(cb?'変更後':'')+'</th></tr>';
+  ca.forEach((c,i)=>{const o=cb&&cb[i]?cb[i].t:null;h+=`<tr><td>${esc(c.k)}</td>${cb?`<td>${esc(o||'')}</td>`:''}<td class="${cb&&o!==c.t?'ch':''}">${esc(c.t)}</td></tr>`});
+  h+='</table><p class="note">「計算できません」は単位がそろわないなど。そのままだとポケットでも量が出ません。</p></div>';
+  return h;
+}
+
+// ---------- 保存 ----------
+function bigOf(ds){return ds.filter(d=>d.i>=0&&isSafety(d.name)&&isN(d.before)&&isN(d.after)&&(()=>{const a=Number(d.before),b=Number(d.after);return a!==b&&(a===0||b===0||b/a>=2||b/a<=0.5)})())}
+function askSave(){
+  const ds=diffs();
+  if(!ds.length&&E.mode==='edit'){toast('変更がありません');return}
+  const v=formValues(),c=T.conf;
+  const empty=c.need.filter(n=>col(n)>=0&&!normV(v[col(n)]));
+  if(empty.length){toast('「'+empty.join('」「')+'」を入れてください');return}
+  const bad=ds.filter(d=>d.i>=0&&isNum(d.name)&&d.after&&!isN(d.after));
+  if(bad.length){toast('「'+bad.map(d=>d.name).join('」「')+'」は0以上の数字だけにしてください');return}
+  const saf=ds.filter(d=>d.list?false:isSafety(d.name)),big=E.mode==='edit'?bigOf(ds):[];
+  const rename=E.mode==='edit'?ds.filter(d=>c.key.indexOf(d.name)>=0||d.name===c.uniq):[];
+  let h=`<h3>${E.mode==='add'?'この内容で追加しますか？':'この変更を保存しますか？'}<button class="x" onclick="show('confirm',false)">×</button></h3>`;
+  h+=`<p class="note">${esc(T.conf.label)}（${esc(T.conf.sheet)}）${E.mode==='edit'?E.row+'行目 '+esc(keyName(E.orig)):''}</p>`;
+  h+='<div class="diff"><table><tr><th>項目</th>'+(E.mode==='edit'?'<th>今</th>':'')+'<th>'+(E.mode==='edit'?'変更後':'内容')+'</th></tr>'+ds.map(d=>`<tr><td>${isSafety(d.name)&&!d.list?'⚠ ':''}${esc(d.name)}</td>${E.mode==='edit'?`<td class="b">${esc(d.before||'（空）')}</td>`:''}<td class="a">${esc(d.after||'（空）')}</td></tr>`).join('')+'</table></div>';
+  h+=previewHtml(E.orig,v);
+  if(rename.length)h+='<div class="warn">名前を変えると、この名前を使っているセットの中身・各自のお気に入り・メモ・作戦盤の選択が外れます。セットも合わせて直してください。</div>';
+  if(big.length)h+=`<div class="err">値が2倍以上か半分以下に変わります: ${esc(big.map(d=>d.name+' '+d.before+'→'+d.after).join('、'))}</div><label class="small" style="display:flex;gap:6px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="bigOk" onchange="document.getElementById('goSave').disabled=!this.checked"> 単位・桁を確かめ、この値で正しいことを確認しました</label>`;
+  h+=`<div class="fld"><label>${saf.length?'<span class="sf">⚠ </span>理由・根拠（量・サイズに関わる項目を変えるので必須。例: 添付文書2026年改訂に合わせた） <span class="nd">*</span>':'理由・メモ（任意）'}</label><textarea id="reason" maxlength="500" oninput="chkReason()"></textarea></div>`;
+  if(saf.length&&col('根拠/出典')>=0&&!ds.some(d=>d.name==='根拠/出典'))h+='<p class="note">「根拠/出典」の欄も新しい内容に合わせて直すと、ポケットの表示と合います。</p>';
+  h+=`<div id="saveMsg"></div><div class="acts"><button class="btn" id="goSave" onclick="doSave()" ${big.length?'disabled':''}>保存する</button><button class="btn ghost" onclick="show('confirm',false)">戻る</button></div>`;
+  E.need={reason:saf.length>0,big:big.length>0};
+  document.getElementById('confirm').innerHTML=h;show('confirm');chkReason();
+}
+function chkReason(){const r=document.getElementById('reason'),b=document.getElementById('goSave');if(!r||!b||!E)return;const bigOk=!E.need.big||(document.getElementById('bigOk')||{}).checked;b.disabled=(E.need.reason&&!r.value.trim())||!bigOk}
+document.addEventListener('change',e=>{if(e.target&&e.target.id==='bigOk')chkReason()});
+async function doSave(){
+  const ds=diffs(),btn=document.getElementById('goSave');btn.disabled=true;btn.textContent='保存中…';
+  const body={action:'master_save',t:T.id,op:E.mode,row:E.row,h:E.h,reason:document.getElementById('reason').value,confirmBig:!!(document.getElementById('bigOk')||{}).checked,
+    changes:ds.filter(d=>d.i>=0).map(d=>({c:d.i,name:d.name,v:d.after}))};
+  if(E.mode==='add'){const v=formValues();body.changes=editCols().filter(i=>normV(v[i],i)!=='').map(i=>({c:i,name:T.headers[i],v:normV(v[i],i)}))}
+  const it=formItems();if(it&&(E.mode==='add'||ds.some(d=>d.list)))body.items=it;
+  let r;try{r=await api(body)}catch(e){r={status:'error',message:'通信できませんでした。電波を確認してください（保存されていない可能性があります）'}}
+  if(r.status==='success'){
+    show('confirm',false);
+    if(E.mode==='add'||r.shifted||r.headers.length!==T.headers.length){E=null;show('edit',false);toast('保存しました（'+r.row+'行目）');want.row=r.row;await loadTable(T.id);return}
+    const rw=T.rows.find(x=>x.r===r.row);if(rw){rw.v=r.v;rw.h=r.h}
+    E=null;show('edit',false);renderList();toast('保存しました。ポケット・作戦盤には次に開いたときに反映されます');return;
+  }
+  btn.disabled=false;btn.textContent='保存する';
+  if(r.code==='conflict'&&r.v){const rw=T.rows.find(x=>x.r===r.row);if(rw){rw.v=r.v;rw.h=r.h}show('confirm',false);E={mode:'edit',row:r.row,h:r.h,orig:r.v.slice(),items0:listCols().map(i=>r.v[i]).filter(String)};drawEdit('<div class="err">'+esc(r.message)+'</div>');return}
+  if(r.code==='columns'){show('confirm',false);E=null;show('edit',false);await loadTable(T.id);toast(r.message);return}
+  if(r.code==='login_required'){show('confirm',false);Auth.open('ログインの期限が切れました。ログインし直してから、もう一度保存してください');return}
+  document.getElementById('saveMsg').innerHTML='<div class="err">'+esc(r.message||'保存できませんでした')+'</div>';
+}
+function askOff(op){
+  const name=keyName(E.orig);
+  let h=`<h3>${op==='off'?'「'+esc(name)+'」を無効にしますか？':'「'+esc(name)+'」を有効に戻しますか？'}<button class="x" onclick="show('confirm',false)">×</button></h3>`;
+  h+=`<p class="note">${op==='off'?'行は消さずに「無効」列に◯を入れます。ポケット・作戦盤には出なくなります（セットの中の名前は残るので、必要ならセットも直してください）。いつでも戻せます。':'「無効」の◯を消し、また配信します。'}</p>`;
+  h+='<div class="fld"><label>理由・メモ（任意）</label><textarea id="reason" maxlength="500"></textarea></div><div id="saveMsg"></div>';
+  h+=`<div class="acts"><button class="btn ${op==='off'?'red':''}" id="goSave" onclick="doOff('${op}')">${op==='off'?'無効にする':'有効に戻す'}</button><button class="btn ghost" onclick="show('confirm',false)">戻る</button></div>`;
+  document.getElementById('confirm').innerHTML=h;show('confirm');
+}
+async function doOff(op){
+  const btn=document.getElementById('goSave');btn.disabled=true;
+  let r;try{r=await api({action:'master_save',t:T.id,op,row:E.row,h:E.h,reason:document.getElementById('reason').value})}catch(e){r={status:'error',message:'通信できませんでした'}}
+  if(r.status==='success'){show('confirm',false);E=null;show('edit',false);toast(op==='off'?'無効にしました':'有効に戻しました');await loadTable(T.id);return}
+  btn.disabled=false;
+  if(r.code==='conflict'&&r.v){show('confirm',false);const rw=T.rows.find(x=>x.r===r.row);if(rw){rw.v=r.v;rw.h=r.h}E={mode:'edit',row:r.row,h:r.h,orig:r.v.slice(),items0:listCols().map(i=>r.v[i]).filter(String)};drawEdit('<div class="err">'+esc(r.message)+'</div>');return}
+  document.getElementById('saveMsg').innerHTML='<div class="err">'+esc(r.message||'できませんでした')+'</div>';
+}
+
+// ---------- 変更履歴 ----------
+async function openHistory(row){
+  const box=document.getElementById('hist');
+  box.innerHTML=`<h3>🕘 ${row?row+'行目の':esc(T.conf.label)+'の'}変更履歴<button class="x" onclick="show('hist',false)">×</button></h3><p class="note">読み込み中…</p>`;show('hist');
+  let r;try{r=await api({action:'master_history',t:T.id,row:row||''})}catch(e){r={status:'error',message:'通信できませんでした'}}
+  if(r.status!=='success'){box.querySelector('.note').outerHTML='<p class="err">'+esc(r.message)+'</p>';return}
+  const items=r.items||[];
+  let h=`<h3>🕘 ${row?row+'行目の':esc(T.conf.label)+'の'}変更履歴<button class="x" onclick="show('hist',false)">×</button></h3>`;
+  h+='<p class="note">新しい順（最大300件）。行を追加すると下の行の番号がずれるため、古い履歴の行番号は今とちがうことがあります。</p>';
+  if(!items.length)h+='<p class="note" style="margin-top:8px">まだ変更はありません。</p>';
+  h+='<div class="hist"><table>'+items.map((x,k)=>{
+    const canBack=row&&E&&E.mode==='edit'&&String(x['行'])===String(E.row)&&col(x['項目'])>=0&&editCols().indexOf(col(x['項目']))>=0;
+    return `<tr><td><div class="small">${esc(x['日時'])} ・ ${esc(x['編集者'])}</div><div><b>${esc(x['名前'])}</b>${row?'':' <span class="badge">'+esc(x['行'])+'行</span>'} ${esc(x['操作'])}: ${esc(x['項目'])}</div><div class="small">${esc(x['変更前']||'（空）')} → <b>${esc(x['変更後']||'（空）')}</b></div>${x['理由']?`<div class="small note">理由: ${esc(x['理由'])}</div>`:''}${canBack?`<button class="chip" style="margin-top:4px" onclick="backTo(${k})">この変更の前の値をフォームに入れる</button>`:''}</td></tr>`}).join('')+'</table></div>';
+  box.innerHTML=h;openHistory.items=items;
+}
+function backTo(k){
+  const x=openHistory.items[k];const i=col(x['項目']);
+  const el=document.querySelector(`#fields [data-i="${i}"]:not(div)`);if(!el)return;
+  el.value=x['変更前']||'';show('hist',false);onField();el.scrollIntoView({block:'center'});toast('フォームに入れました。確かめてから保存してください');
+}
+
+start();
+</script>
+</body>
+</html>
