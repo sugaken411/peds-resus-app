@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>アカウント - 小児救急ポケット</title>
+<style>
+:root{--bg:#f2f2f7;--card:#fff;--ink:#1c1c1e;--sub:#6e6e73;--peds:#2e7d5b;--red:#d32f2f}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;background:var(--bg);color:var(--ink);line-height:1.5;padding:calc(18px + env(safe-area-inset-top)) 14px 24px}
+.card{max-width:440px;margin:0 auto;background:var(--card);border-radius:16px;padding:18px}
+h1{font-size:1.1rem;margin-bottom:8px}
+p{font-size:.9rem;margin:6px 0}
+label{display:block;font-size:.75rem;color:var(--sub);margin:10px 0 3px}
+input{width:100%;border:1px solid rgba(60,60,67,.2);border-radius:9px;padding:10px;font:inherit;font-size:16px;background:#fafafa}
+button{width:100%;margin-top:14px;border:0;border-radius:10px;padding:12px;background:var(--peds);color:#fff;font-weight:600;font-size:1rem}
+button:disabled{opacity:.5}
+.msg{font-size:.85rem;margin-top:10px}.ok{color:var(--peds)}.ng{color:var(--red)}
+a.top{display:inline-block;margin-top:14px;color:var(--peds);font-size:.9rem}
+</style>
+</head>
+<body>
+<div class="card" id="box"><h1>アカウント</h1><p>読み込み中…</p></div>
+<script src="js/auth-config.js"></script>
+<script src="js/auth.js"></script>
+<script>
+// メールのリンク（#verify=… / #reset=…）を受け取る。トークンは読み取ったらアドレス欄から消す
+(function(){
+  var box=document.getElementById('box');
+  var h=location.hash.slice(1),m=h.match(/^(verify|reset)=([A-Za-z0-9._-]{20,3000})$/);
+  if(m)history.replaceState(null,'',location.pathname);
+  var top='<a class="top" href="index.html">‹ トップへ</a>';
+  function show(t,html){box.innerHTML='<h1>'+t+'</h1>'+html}
+  if(!window.Auth||Auth.mode!=='gas'){show('アカウント','<p>この画面は使えません。</p>'+top);return}
+  if(!m){show('アカウント','<p>ログインや登録は、トップや各画面の「👤 ログイン」からできます。</p>'+top);return}
+  if(m[1]==='verify'){
+    show('メールアドレスの確認','<p>確認しています…</p>');
+    Auth.gas.verify(m[2]).then(function(){show('登録が終わりました','<p class="ok">メールアドレスを確認し、ログインしました。お気に入り・メモはこの端末と同期されます。</p>'+top)})
+      .catch(function(e){show('確認できませんでした','<p class="ng">'+String((e&&e.message)||'通信できませんでした').replace(/</g,'&lt;')+'</p>'+top)});
+    return;
+  }
+  show('パスワードの再設定','<p>新しいパスワードを決めてください（英字と数字を混ぜて8文字以上）。</p><label>新しいパスワード</label><input id="p1" type="password" autocomplete="new-password"><label>もう一度</label><input id="p2" type="password" autocomplete="new-password"><button id="go">パスワードを変える</button><div class="msg" id="msg"></div>');
+  document.getElementById('go').onclick=function(){
+    var a=document.getElementById('p1').value,b=document.getElementById('p2').value,msg=document.getElementById('msg'),btn=this;
+    if(a!==b){msg.className='msg ng';msg.textContent='2つのパスワードが違います';return}
+    if(a.length<8||!/[A-Za-z]/.test(a)||!/[0-9]/.test(a)){msg.className='msg ng';msg.textContent='英字と数字を混ぜて8文字以上にしてください';return}
+    btn.disabled=true;msg.className='msg ok';msg.textContent='変更しています…';
+    Auth.gas.setPassword(m[2],a).then(function(){show('パスワードを変えました','<p class="ok">新しいパスワードでログインしました。ほかの端末は、もう一度ログインが必要です。</p>'+top)})
+      .catch(function(e){btn.disabled=false;msg.className='msg ng';msg.textContent=(e&&e.message)||'通信できませんでした'});
+  };
+})();
+</script>
+</body>
+</html>

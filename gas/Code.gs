@@ -1,4 +1,4 @@
-// バージョン: V6.58 (事案の1件取得・一覧の軽量化、アカウント（Firebase）での削除制限とお気に入り同期)
+// バージョン: V6.60 (スプレッドシートとGASのアカウント: 登録・確認メール・ログイン・再設定・ロック)
 // ※このファイルはリポジトリ管理用のミラーです。実際の反映には
 //   script.google.com のプロジェクトに貼り付けて「新しいデプロイ」または
 //   既存デプロイの「新バージョン」として公開する必要があります。
@@ -638,12 +638,22 @@ function doPost(e) {
       return ContentService.createTextOutput(JSON.stringify(submitFeedback(ss, parsedPayload))).setMimeType(ContentService.MimeType.JSON);
     }
 
+    // 13. アカウント（シート「アカウント」とGASで管理。パスワードはソルト＋ペッパー＋繰り返しハッシュ）
+    if (/^auth_/.test(String(parsedPayload.action || ''))) {
+      return jsonOut_(handleAuthAction_(ss, parsedPayload));
+    }
+
     // 10. ログイン中のアカウントの確認（画面の表示用）
     if (parsedPayload.action === "whoami") {
       if (!authEnabled_()) return jsonOut_({ status: "success", authEnabled: false });
       var meAcc = verifyAccount_(parsedPayload.idToken);
       if (!meAcc) return jsonOut_({ status: "success", authEnabled: true, loggedIn: false });
       return jsonOut_({ status: "success", authEnabled: true, loggedIn: true, email: meAcc.email, emailVerified: meAcc.emailVerified, role: accountRole_(ss, meAcc.email) || '一般' });
+    }
+
+    // 12. 画面に Firebase のウェブAPIキー（公開されてよい値）を渡す。キーをリポジトリに書かないため（Firebaseに切り替えたとき用）
+    if (parsedPayload.action === "auth_config") {
+      return jsonOut_({ status: "success", apiKey: PropertiesService.getScriptProperties().getProperty('FIREBASE_API_KEY') || '' });
     }
 
     // 11. お気に入り・メモの同期（ポケット支援ツール）
@@ -1257,14 +1267,17 @@ function jsonOut_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
+// アカウントの仕組みは常に有効（シートとGASのアカウント）。AUTH_DISABLED=1 のスクリプトプロパティで一時的に切れる
 function authEnabled_() {
-  return !!PropertiesService.getScriptProperties().getProperty('FIREBASE_API_KEY');
+  return PropertiesService.getScriptProperties().getProperty('AUTH_DISABLED') !== '1';
 }
 
 // 戻り値: { uid, email, emailVerified } または null（トークンが無い・期限切れ・偽物）
 function verifyAccount_(idToken) {
   idToken = String(idToken || '');
   if (!idToken || idToken.length > 5000) return null;
+  if (idToken.indexOf('g1.') === 0) return verifySession_(idToken);
+  // ここから下は Firebase に切り替えたとき用（FIREBASE_API_KEY があるときだけ使う）
   var key = PropertiesService.getScriptProperties().getProperty('FIREBASE_API_KEY');
   if (!key) return null;
   var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, idToken);
@@ -1372,4 +1385,224 @@ function testMergeUserData() {
   var m = mergeUserData_(a, b);
   Logger.log(JSON.stringify(m));
   if (m.fav['peds|d|A'] || m.memo['peds|d|A'].t !== '新しい') throw new Error('合わせ方がおかしい');
+}
+
+
+// ===================== アカウント（スプレッドシートとGAS） =====================
+// ヘリツール（dr-heli-app）と同じく「メール＋パスワード、署名付きトークン、メールで再設定」の形。そこから強めた点:
+//  - パスワード: 端末ごとのソルト（ランダム）＋ペッパー（スクリプトプロパティ AUTH_PEPPER、シートには無い）＋
+//    HMAC-SHA256 を繰り返す PBKDF2。保存形式 "pbkdf2$回数$ソルト$ハッシュ" なので回数は後から上げられる
+//  - 登録はメールの確認リンクを開いて有効になる（他人のメールで先に登録されるのを防ぐ）
+//  - 5回続けて間違えると15分ロック。確認・再設定メールは1アドレス1時間3通、全体で1日60通まで
+//  - ログインは30日で切れる。パスワードの再設定・「すべての端末からログアウト」で古いトークンは無効
+//  - 削除などの権限は「アカウント権限」シート（管理者が入れる）。アカウントがあるだけでは付かない
+// 後で Firebase に移るときは、画面の js/auth.js の mode を変え、verifyAccount_ の Firebase 側を使う。
+
+var ACC_SHEET = 'アカウント';
+var ACC_HEADERS = ['メールアドレス', 'ユーザー名', 'パスワード', '状態', '失敗回数', 'ロック解除', 'トークン版', '登録日時', '最終ログイン'];
+var PBKDF2_ITER = 3000;            // 1回のログインで繰り返す回数（GASで1秒前後）
+var SESSION_DAYS = 30;
+var LOCK_AFTER = 5, LOCK_MIN = 15;
+var MAIL_PER_ADDR_HOUR = 3, MAIL_PER_DAY = 60;
+var APP_ACCOUNT_URL = 'https://sugaken411.github.io/peds-resus-app/account.html';
+var ACC_EMAIL_RE = /^[^\s@,;<>"']{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
+
+// 秘密の値は初回に自動で作ってスクリプトプロパティに置く（人が入力しない）。
+// 消すと全員のパスワードとログインが使えなくなるので、消さないこと
+function authSecret_(name) {
+  var props = PropertiesService.getScriptProperties();
+  var v = props.getProperty(name);
+  if (v) return v;
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    v = props.getProperty(name);
+    if (!v) { v = Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid(); props.setProperty(name, v); }
+    return v;
+  } finally { lock.releaseLock(); }
+}
+
+function bytesToHex_(bytes) { return bytes.map(function (b) { return (b < 0 ? b + 256 : b).toString(16); }).map(function (h) { return h.length < 2 ? '0' + h : h; }).join(''); }
+function hexToBytes_(hex) { var out = []; for (var i = 0; i < hex.length; i += 2) { var n = parseInt(hex.substr(i, 2), 16); out.push(n > 127 ? n - 256 : n); } return out; }
+
+// PBKDF2-HMAC-SHA256（出力32バイト1ブロック）。鍵 = ペッパーで混ぜたパスワード
+function pbkdf2_(passwordBytes, saltBytes, iter) {
+  var u = Utilities.computeHmacSignature(Utilities.MacAlgorithm.HMAC_SHA_256, saltBytes.concat([0, 0, 0, 1]), passwordBytes);
+  var t = u.slice();
+  for (var i = 1; i < iter; i++) {
+    u = Utilities.computeHmacSignature(Utilities.MacAlgorithm.HMAC_SHA_256, u, passwordBytes);
+    for (var j = 0; j < t.length; j++) t[j] = t[j] ^ u[j];
+  }
+  return t.map(function (b) { return b > 127 ? b - 256 : (b < -128 ? b + 256 : b); });
+}
+function pepperedKey_(password) {
+  return Utilities.computeHmacSignature(Utilities.MacAlgorithm.HMAC_SHA_256, Utilities.newBlob(String(password)).getBytes(), Utilities.newBlob(authSecret_('AUTH_PEPPER')).getBytes());
+}
+function hashPassword_(password) {
+  var salt = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Date.now()).slice(0, 16);
+  var h = pbkdf2_(pepperedKey_(password), salt, PBKDF2_ITER);
+  return 'pbkdf2$' + PBKDF2_ITER + '$' + bytesToHex_(salt) + '$' + bytesToHex_(h);
+}
+function checkPassword_(password, stored) {
+  var p = String(stored || '').split('$');
+  if (p.length !== 4 || p[0] !== 'pbkdf2') return false;
+  var h = bytesToHex_(pbkdf2_(pepperedKey_(password), hexToBytes_(p[2]), Number(p[1])));
+  var diff = h.length ^ p[3].length; for (var i = 0; i < h.length && i < p[3].length; i++) diff |= h.charCodeAt(i) ^ p[3].charCodeAt(i);
+  return diff === 0;
+}
+
+// 署名付きトークン g1.<中身>.<署名>
+function b64u_(str) { return Utilities.base64EncodeWebSafe(str, Utilities.Charset.UTF_8).replace(/=+$/, ''); }
+function unb64u_(str) { while (str.length % 4) str += '='; return Utilities.newBlob(Utilities.base64DecodeWebSafe(str)).getDataAsString(); }
+function signTok_(obj) {
+  var body = b64u_(JSON.stringify(obj));
+  var sig = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature('g1.' + body, authSecret_('AUTH_SECRET'))).replace(/=+$/, '');
+  return 'g1.' + body + '.' + sig;
+}
+function readTok_(tok, purpose) {
+  var p = String(tok || '').split('.');
+  if (p.length !== 3 || p[0] !== 'g1' || p[1].length > 3000) return null;
+  var sig = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature('g1.' + p[1], authSecret_('AUTH_SECRET'))).replace(/=+$/, '');
+  if (sig !== p[2]) return null;
+  var o; try { o = JSON.parse(unb64u_(p[1])); } catch (e) { return null; }
+  if (!o || o.p !== purpose || !o.exp || Date.now() > o.exp) return null;
+  return o;
+}
+
+function accSheet_(ss) { return ensureSheetWithHeaders(ss, ACC_SHEET, ACC_HEADERS); }
+function accFind_(ss, email) {
+  var sh = accSheet_(ss); var hm = getHeaderMap(sh); var data = sh.getDataRange().getValues();
+  for (var i = 1; i < data.length; i++) if (String(safeGet(data[i], hm, 'メールアドレス')).trim().toLowerCase() === email) return { sh: sh, hm: hm, row: i + 1, v: data[i] };
+  return { sh: sh, hm: hm, row: -1, v: null };
+}
+function accSet_(a, col, val) { a.sh.getRange(a.row, a.hm[col] + 1).setValue(val); }
+function accId_(email) { return 'g:' + bytesToHex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'acc|' + email)).slice(0, 24); }
+function nowStr_() { return Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyy/MM/dd HH:mm:ss"); }
+
+// ログイン中のトークン → { uid, email, emailVerified }。トークン版が変わっていたら無効
+function verifySession_(tok) {
+  var o = readTok_(tok, 's');
+  if (!o) return null;
+  var cache = CacheService.getScriptCache(); var ck = 'accv_' + accId_(o.e);
+  var ver = cache.get(ck);
+  if (ver === null) {
+    var a = accFind_(SpreadsheetApp.getActiveSpreadsheet(), o.e);
+    if (!a.v || String(safeGet(a.v, a.hm, '状態')) !== '有効') return null;
+    ver = String(safeGet(a.v, a.hm, 'トークン版') || '1');
+    cache.put(ck, ver, 300);
+  }
+  if (String(o.v) !== ver) return null;
+  return { uid: accId_(o.e), email: o.e, emailVerified: true, name: o.n || '' };
+}
+
+function mailAllowed_(email) {
+  var cache = CacheService.getScriptCache();
+  var k1 = 'accm_' + accId_(email), k2 = 'accm_day_' + Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyyMMdd");
+  var n1 = Number(cache.get(k1) || 0), n2 = Number(cache.get(k2) || 0);
+  if (n1 >= MAIL_PER_ADDR_HOUR || n2 >= MAIL_PER_DAY || MailApp.getRemainingDailyQuota() < 5) return false;
+  cache.put(k1, String(n1 + 1), 3600); cache.put(k2, String(n2 + 1), 86400);
+  return true;
+}
+function sendAccMail_(email, subject, body) {
+  MailApp.sendEmail({ to: email, subject: '[小児救急ポケット] ' + subject, body: body + '\n\n※心当たりがない場合は、このメールは無視してください。\n小児救急ポケット' });
+}
+function pwProblem_(pw) {
+  pw = String(pw || '');
+  if (pw.length < 8 || pw.length > 128) return 'パスワードは8文字以上にしてください';
+  if (!/[A-Za-z]/.test(pw) || !/[0-9]/.test(pw)) return 'パスワードは英字と数字を混ぜてください';
+  return '';
+}
+function sessionFor_(a, email) {
+  var ver = String(safeGet(a.v, a.hm, 'トークン版') || '1');
+  var name = String(safeGet(a.v, a.hm, 'ユーザー名') || '');
+  var exp = Date.now() + SESSION_DAYS * 86400000;
+  return { status: "success", token: signTok_({ p: 's', e: email, v: ver, n: name, exp: exp }), email: email, name: name, exp: exp, role: accountRole_(SpreadsheetApp.getActiveSpreadsheet(), email) || '一般' };
+}
+
+function handleAuthAction_(ss, p) {
+  var act = String(p.action);
+  var email = String(p.email || '').trim().toLowerCase();
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return { status: "error", code: "busy", message: "混み合っています。少し待ってからお試しください" };
+  try {
+    if (act === 'auth_register') {
+      if (!ACC_EMAIL_RE.test(email)) return { status: "error", message: "メールアドレスの形が正しくありません" };
+      var prob = pwProblem_(p.password); if (prob) return { status: "error", message: prob };
+      var name = fbClean(p.name, 30);
+      var a = accFind_(ss, email);
+      if (a.v && String(safeGet(a.v, a.hm, '状態')) === '有効') return { status: "error", message: "このメールアドレスはすでに登録されています。ログインしてください" };
+      if (!mailAllowed_(email)) return { status: "error", message: "確認メールを送れる回数を超えました。1時間ほどあけてお試しください" };
+      var hash = hashPassword_(p.password);
+      if (a.row === -1) {
+        a.sh.appendRow(createRowData(a.hm, { 'メールアドレス': email, 'ユーザー名': name, 'パスワード': hash, '状態': '確認待ち', '失敗回数': 0, 'トークン版': 1, '登録日時': nowStr_() }));
+      } else { accSet_(a, 'パスワード', hash); accSet_(a, 'ユーザー名', name); accSet_(a, '状態', '確認待ち'); }
+      var vt = signTok_({ p: 'verify', e: email, h: hash.slice(-16), exp: Date.now() + 24 * 3600000 });
+      sendAccMail_(email, 'メールアドレスの確認', (name ? name + ' さん\n\n' : '') + '登録ありがとうございます。次のリンクを24時間以内に開くと、アカウントが使えるようになります。\n\n' + APP_ACCOUNT_URL + '#verify=' + vt);
+      return { status: "success" };
+    }
+    if (act === 'auth_verify') {
+      var o = readTok_(p.token, 'verify');
+      if (!o) return { status: "error", message: "リンクが無効か、期限が切れています。もう一度登録してください" };
+      var a2 = accFind_(ss, o.e);
+      if (!a2.v || String(safeGet(a2.v, a2.hm, 'パスワード')).slice(-16) !== o.h) return { status: "error", message: "このリンクはもう使えません。もう一度登録してください" };
+      if (String(safeGet(a2.v, a2.hm, '状態')) !== '有効') { accSet_(a2, '状態', '有効'); CacheService.getScriptCache().remove('accv_' + accId_(o.e)); }
+      a2.v[a2.hm['状態']] = '有効';
+      accSet_(a2, '最終ログイン', nowStr_());
+      return sessionFor_(a2, o.e);
+    }
+    if (act === 'auth_login') {
+      var a3 = accFind_(ss, email);
+      var ng = { status: "error", message: "メールアドレスかパスワードが違います" };
+      if (!a3.v) { pbkdf2_(pepperedKey_(String(p.password || '')), [1, 2, 3, 4], PBKDF2_ITER); return ng; } // 登録の有無で時間が変わらないように
+      var until = Number(safeGet(a3.v, a3.hm, 'ロック解除') || 0);
+      if (until && Date.now() < until) return { status: "error", code: "locked", message: "何度も間違えたため、" + Math.ceil((until - Date.now()) / 60000) + "分ほどログインできません" };
+      if (!checkPassword_(p.password, safeGet(a3.v, a3.hm, 'パスワード'))) {
+        var fails = Number(safeGet(a3.v, a3.hm, '失敗回数') || 0) + 1;
+        accSet_(a3, '失敗回数', fails >= LOCK_AFTER ? 0 : fails);
+        if (fails >= LOCK_AFTER) { accSet_(a3, 'ロック解除', Date.now() + LOCK_MIN * 60000); return { status: "error", code: "locked", message: "何度も間違えたため、" + LOCK_MIN + "分ほどログインできません" }; }
+        return ng;
+      }
+      if (String(safeGet(a3.v, a3.hm, '状態')) !== '有効') return { status: "error", code: "unverified", message: "メールアドレスの確認がまだです。届いたメールのリンクを開いてください（届かないときは、もう一度「新規登録」してください）" };
+      accSet_(a3, '失敗回数', 0); accSet_(a3, 'ロック解除', ''); accSet_(a3, '最終ログイン', nowStr_());
+      return sessionFor_(a3, email);
+    }
+    if (act === 'auth_request_reset') {
+      var a4 = accFind_(ss, email);
+      // 登録の有無を外から分からないよう、いつも同じ返事にする
+      if (a4.v && String(safeGet(a4.v, a4.hm, '状態')) === '有効' && mailAllowed_(email)) {
+        var rt = signTok_({ p: 'reset', e: email, h: String(safeGet(a4.v, a4.hm, 'パスワード')).slice(-16), exp: Date.now() + 30 * 60000 });
+        sendAccMail_(email, 'パスワードの再設定', 'パスワードを作り直すには、次のリンクを30分以内に開いてください。\n\n' + APP_ACCOUNT_URL + '#reset=' + rt);
+      }
+      return { status: "success" };
+    }
+    if (act === 'auth_reset_password') {
+      var o2 = readTok_(p.token, 'reset');
+      if (!o2) return { status: "error", message: "リンクが無効か、期限が切れています。もう一度「パスワードを忘れたとき」から送ってください" };
+      var prob2 = pwProblem_(p.password); if (prob2) return { status: "error", message: prob2 };
+      var a5 = accFind_(ss, o2.e);
+      if (!a5.v || String(safeGet(a5.v, a5.hm, 'パスワード')).slice(-16) !== o2.h) return { status: "error", message: "このリンクはもう使えません" };
+      var ver5 = Number(safeGet(a5.v, a5.hm, 'トークン版') || 1) + 1;
+      var hash5 = hashPassword_(p.password);
+      accSet_(a5, 'パスワード', hash5); accSet_(a5, 'トークン版', ver5); accSet_(a5, '失敗回数', 0); accSet_(a5, 'ロック解除', '');
+      CacheService.getScriptCache().remove('accv_' + accId_(o2.e));
+      a5.v[a5.hm['トークン版']] = ver5; a5.v[a5.hm['パスワード']] = hash5;
+      return sessionFor_(a5, o2.e);
+    }
+    if (act === 'auth_logout_all') {
+      var me = verifySession_(p.idToken);
+      if (!me) return { status: "error", code: "login_required", message: "ログインが必要です" };
+      var a6 = accFind_(ss, me.email);
+      accSet_(a6, 'トークン版', Number(safeGet(a6.v, a6.hm, 'トークン版') || 1) + 1);
+      CacheService.getScriptCache().remove('accv_' + me.uid);
+      return { status: "success" };
+    }
+    return { status: "error", message: "不明な操作です" };
+  } finally { lock.releaseLock(); }
+}
+
+// 確認用（エディタから実行）: ハッシュの時間と照合
+function testAccountHash() {
+  var t = Date.now(); var h = hashPassword_('test1234'); var t1 = Date.now() - t;
+  t = Date.now(); var ok = checkPassword_('test1234', h), ng = checkPassword_('test1235', h); var t2 = Date.now() - t;
+  Logger.log('hash ' + t1 + 'ms, check x2 ' + t2 + 'ms, ok=' + ok + ', ng=' + ng);
+  if (!ok || ng) throw new Error('照合がおかしい');
 }
