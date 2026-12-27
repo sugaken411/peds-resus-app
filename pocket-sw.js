@@ -1,7 +1,7 @@
 // ポケット支援ツールのオフライン用 Service Worker。
 // 画面とJSを端末に保存し、通信できないときは保存分で開く（マスタは pocket.html が localStorage に保存）。
 // 画面やJSを更新したら VERSION を上げる。
-const VERSION = 'pocket-v10';
+const VERSION = 'pocket-v11';
 const FILES = ['index.html', 'pocket.html', 'js/auth-config.js', 'js/auth.js', 'account.html', 'scores.html', 'js/drugcalc.js', 'js/scores-index.js', 'js/feedback.js'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -13,7 +13,8 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then(res => {
+  // 端末のHTTPキャッシュを使わず毎回サーバーに確かめる（古い画面が残らないように）
+  e.respondWith(fetch(new Request(e.request.url, { cache: 'no-cache', credentials: 'same-origin' })).then(res => {
     if (res.ok) { const cp = res.clone(); caches.open(VERSION).then(c => c.put(e.request, cp)); }
     return res;
   }).catch(() => caches.match(e.request, { ignoreSearch: true })));
