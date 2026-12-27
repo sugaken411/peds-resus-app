@@ -10,7 +10,8 @@
 (function () {
   var SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
   var cfg = window.AUTH_CONFIG || {};
-  var enabled = !!(cfg.apiKey && cfg.authDomain && cfg.projectId);
+  var enabled = !!(cfg.authDomain && cfg.projectId && (cfg.apiKey || cfg.gasUrl));
+  var KEY_CACHE = 'auth_cfg_v1';
   var fb = null, auth = null, user = null, listeners = [], mounts = [], loading = null, readyResolve;
   var ready = new Promise(function (r) { readyResolve = r; });
   if (!enabled) readyResolve(null);
@@ -34,8 +35,9 @@
   function load() {
     if (!enabled) return Promise.resolve(null);
     if (loading) return loading;
-    loading = Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js')]).then(function (m) {
-      var app = m[0].initializeApp({ apiKey: cfg.apiKey, authDomain: cfg.authDomain, projectId: cfg.projectId, appId: cfg.appId });
+    loading = Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), apiKey()]).then(function (m) {
+      if (!m[2]) throw new Error('アカウントの設定を受け取れませんでした');
+      var app = m[0].initializeApp({ apiKey: m[2], authDomain: cfg.authDomain, projectId: cfg.projectId, appId: cfg.appId });
       fb = m[1]; auth = fb.getAuth(app); auth.languageCode = 'ja';
       fb.onAuthStateChanged(auth, function (u) {
         user = u ? { uid: u.uid, email: u.email || '', emailVerified: !!u.emailVerified, name: u.displayName || '' } : null;
@@ -45,6 +47,17 @@
       return auth;
     }).catch(function (e) { readyResolve(null); console.warn('アカウント機能を読み込めませんでした', e); return null; });
     return loading;
+  }
+
+  // ウェブAPIキー（公開されてよい値）は GAS から受け取り、端末に覚えておく
+  function apiKey() {
+    if (cfg.apiKey) return Promise.resolve(cfg.apiKey);
+    var c = null; try { c = localStorage.getItem(KEY_CACHE); } catch (e) { }
+    var fresh = fetch(cfg.gasUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'auth_config' }) })
+      .then(function (r) { return r.json(); })
+      .then(function (r) { var k = r && r.status === 'success' && /^[A-Za-z0-9_-]{20,60}$/.test(r.apiKey || '') ? r.apiKey : ''; if (k) { try { localStorage.setItem(KEY_CACHE, k); } catch (e) { } } return k; })
+      .catch(function () { return ''; });
+    return c ? Promise.resolve(c) : fresh;
   }
 
   function getToken() {

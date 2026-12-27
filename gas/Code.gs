@@ -1,4 +1,4 @@
-// バージョン: V6.58 (事案の1件取得・一覧の軽量化、アカウント（Firebase）での削除制限とお気に入り同期)
+// バージョン: V6.59 (auth_config: 画面にFirebaseのウェブAPIキーを渡す)
 // ※このファイルはリポジトリ管理用のミラーです。実際の反映には
 //   script.google.com のプロジェクトに貼り付けて「新しいデプロイ」または
 //   既存デプロイの「新バージョン」として公開する必要があります。
@@ -644,6 +644,11 @@ function doPost(e) {
       var meAcc = verifyAccount_(parsedPayload.idToken);
       if (!meAcc) return jsonOut_({ status: "success", authEnabled: true, loggedIn: false });
       return jsonOut_({ status: "success", authEnabled: true, loggedIn: true, email: meAcc.email, emailVerified: meAcc.emailVerified, role: accountRole_(ss, meAcc.email) || '一般' });
+    }
+
+    // 12. 画面に Firebase のウェブAPIキー（公開されてよい値）を渡す。キーをリポジトリに書かないため
+    if (parsedPayload.action === "auth_config") {
+      return jsonOut_({ status: "success", apiKey: PropertiesService.getScriptProperties().getProperty('FIREBASE_API_KEY') || '' });
     }
 
     // 11. お気に入り・メモの同期（ポケット支援ツール）

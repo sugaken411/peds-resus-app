@@ -2,6 +2,11 @@
 
 新しいエージェントはまずこのファイルだけ読めば現状がわかるように、短く追記する（新しいものが上）。
 
+## 2026-12-27 アカウント機能を有効化（Firebase peds-resus-app、GAS V6.59 / バージョン113）
+- Firebase: プロジェクト peds-resus-app（Spark・無料）。Authentication はメール/パスワードのみ、パスワードポリシーは8文字以上・数字必須（適用を要求）、承認済みドメインに sugaken411.github.io。ウェブアプリ peds-resus-web。プロジェクトにGoogleアナリティクスが付いているが、画面はアナリティクスを読み込まない
+- ウェブAPIキーはリポジトリに書かず、GASのスクリプトプロパティ FIREBASE_API_KEY に置く。画面は GAS の `auth_config` で受け取り、端末に `auth_cfg_v1` として覚える。authDomain・projectId・appId は js/auth-config.js
+- シート: 「アカウント権限」「利用者データ」を setupAccountSheets() で作成。オーナーを 管理者・◯ で登録
+
 ## 2026-12-27 入口の整理・データのやり取りの見直し・アカウント（GAS V6.58）
 - 入口: 新しいトップ `index.html`（ポケット支援ツールが主役、スコア、「小児振り返り」の入口）。作戦盤は `briefing.html` に改名（`index.html?caseId=` は briefing へ転送）。`portal.html` は「小児振り返り」（ブリーフィング・デブリーフィング・事案検索・ダッシュボード・マスタ管理）。ポケットの戻り先はトップ
 - やり取り: `fetch_history` に `exactId`（1件だけ、振り返りの集計もその1件だけ）と `lite`（一覧では完全復元用JSONを返さない）。作戦盤の復元・振り返りのURL読込は exactId、事案検索と振り返りの一覧は lite。古いGASでは無視されるだけで動く
