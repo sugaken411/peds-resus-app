@@ -1,4 +1,4 @@
-// バージョン: V6.63 (権限を4段階に: 上位管理者・管理者・メンバー・一般。アカウント管理 acc_list / acc_update)
+// バージョン: V6.64 (メールから始める登録・所属/職種/氏名・振り返りのログイン必須化（REVIEW_LOGIN=1 でオン）)
 // ※このファイルはリポジトリ管理用のミラーです。実際の反映には
 //   script.google.com のプロジェクトに貼り付けて「新しいデプロイ」または
 //   既存デプロイの「新バージョン」として公開する必要があります。
@@ -244,6 +244,7 @@ function doPost(e) {
 
     // 2. 動的マスタ追加
     if (parsedPayload.action === "add_to_master") {
+      var rg = reviewGate_(ss, parsedPayload); if (rg) return jsonOut_(rg);
       var target = parsedPayload.target; var val1 = parsedPayload.val1; var val2 = parsedPayload.val2 || "";
       if (!val1) throw new Error("登録する値が空です");
       var sheetAdmin = ss.getSheetByName('マスタ＿管理') || ss.getSheetByName('マスタ_管理');
@@ -274,6 +275,7 @@ function doPost(e) {
 
     // 3. 事案登録 (作戦盤用)
     if (parsedPayload.action === "peds_submit") {
+      var rg = reviewGate_(ss, parsedPayload); if (rg) return jsonOut_(rg);
       var dbSheet = ss.getSheetByName('事案アーカイブ');
       if (!dbSheet) throw new Error("事案アーカイブシートが見つかりません");
       var hm = ensureColumn(dbSheet, '完全復元用JSON');
@@ -369,6 +371,7 @@ function doPost(e) {
 
     // 4. 事案アーカイブ検索
     if (parsedPayload.action === "fetch_history") {
+      var rg = reviewGate_(ss, parsedPayload); if (rg) return jsonOut_(rg);
       var dbSheet = ss.getSheetByName('事案アーカイブ');
       if (!dbSheet) throw new Error("事案アーカイブが見つかりません");
       var hm = getHeaderMap(dbSheet); var data = dbSheet.getDataRange().getValues(); var results = [];
@@ -456,6 +459,7 @@ function doPost(e) {
 
     // 5. デブリーフィング取得
     if (parsedPayload.action === "fetch_debrief") {
+      var rg = reviewGate_(ss, parsedPayload); if (rg) return jsonOut_(rg);
       var dbSheet = ss.getSheetByName('振り返りアーカイブ');
       if (!dbSheet) throw new Error("振り返りアーカイブが見つかりません");
       var hm = getHeaderMap(dbSheet); var data = dbSheet.getDataRange().getValues();
@@ -470,6 +474,7 @@ function doPost(e) {
 
     // 6. デブリーフィング保存
     if (parsedPayload.action === "submit_debrief") {
+      var rg = reviewGate_(ss, parsedPayload); if (rg) return jsonOut_(rg);
       var dbSheet = ss.getSheetByName('振り返りアーカイブ');
       if (!dbSheet) throw new Error("振り返りアーカイブが見つかりません");
       ensureColumn(dbSheet, 'タイトル');
@@ -566,6 +571,7 @@ function doPost(e) {
 
     // 7. AIカルテ解析
     if (parsedPayload.action === "analyze_karte") {
+      var rg = reviewGate_(ss, parsedPayload); if (rg) return jsonOut_(rg);
       var apiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
       if (!apiKey) throw new Error("APIキーが設定されていません。");
       var target = parsedPayload.target;
@@ -630,6 +636,7 @@ function doPost(e) {
 
     // 9. ダッシュボード用集計データ（事案・振り返りの軽量一覧）
     if (parsedPayload.action === "fetch_dashboard") {
+      var rg = reviewGate_(ss, parsedPayload); if (rg) return jsonOut_(rg);
       return ContentService.createTextOutput(JSON.stringify({ status: "success", data: getDashboardData(ss) })).setMimeType(ContentService.MimeType.JSON);
     }
 
@@ -639,7 +646,7 @@ function doPost(e) {
     }
 
     // 13. アカウント（シート「アカウント」とGASで管理。パスワードはソルト＋ペッパー＋繰り返しハッシュ）
-    if (/^auth_/.test(String(parsedPayload.action || ''))) {
+    if (/^auth_/.test(String(parsedPayload.action || '')) && parsedPayload.action !== 'auth_config') {
       return jsonOut_(handleAuthAction_(ss, parsedPayload));
     }
 
@@ -653,7 +660,7 @@ function doPost(e) {
 
     // 12. 画面に Firebase のウェブAPIキー（公開されてよい値）を渡す。キーをリポジトリに書かないため（Firebaseに切り替えたとき用）
     if (parsedPayload.action === "auth_config") {
-      return jsonOut_({ status: "success", apiKey: PropertiesService.getScriptProperties().getProperty('FIREBASE_API_KEY') || '' });
+      return jsonOut_({ status: "success", apiKey: PropertiesService.getScriptProperties().getProperty('FIREBASE_API_KEY') || '', accountMail: accountMailOn_(), reviewLogin: reviewLoginOn_() });
     }
 
     // 11. お気に入り・メモの同期（ポケット支援ツール）
@@ -672,6 +679,7 @@ function doPost(e) {
 
     // 8. ポータル情報取得（お知らせ・マニュアル・未完了アラート）
     if (parsedPayload.action === "fetch_portal_data") {
+      var rg = reviewGate_(ss, parsedPayload); if (rg) return jsonOut_(rg);
       return ContentService.createTextOutput(JSON.stringify({ status: "success", data: getPortalData(ss) })).setMimeType(ContentService.MimeType.JSON);
     }
 
@@ -1427,6 +1435,33 @@ var SIGNUP_PER_DAY = 30; // メールなしの登録申請の1日の上限（シ
 // 確認メール・再設定メールを使うか。スクリプト プロパティ ACCOUNT_MAIL=1 で使う（メール送信の許可が必要）。
 // 使わないときは、登録すると「承認待ち」になり、管理者が「アカウント」シートの状態を「有効」にすると使える。
 function accountMailOn_() { return PropertiesService.getScriptProperties().getProperty('ACCOUNT_MAIL') === '1'; }
+// 小児振り返り（ブリーフィング・デブリーフィング・事案検索・ダッシュボード）をログイン必須にするか。
+// スクリプト プロパティ REVIEW_LOGIN=1 でオン。オンのときは メンバー 以上のアカウントだけが事案を読み書きできる
+function reviewLoginOn_() { return PropertiesService.getScriptProperties().getProperty('REVIEW_LOGIN') === '1'; }
+function reviewGate_(ss, p) {
+  if (!reviewLoginOn_()) return null;
+  var acc = verifyAccount_(p.idToken);
+  if (!acc) return { status: "error", code: "review_login_required", message: "小児振り返りを使うにはログインが必要です" };
+  if (roleRank_(accountRole_(ss, acc.email) || '一般') < 1) return { status: "error", code: "review_forbidden", message: "小児振り返りは「メンバー」以上のアカウントで使えます。上位管理者に権限の変更を頼んでください" };
+  return null;
+}
+// 登録時のプロフィール（姓・名・所属・職種）
+var PROFILE_COLS = ['姓', '名', '所属', '職種'];
+function readProfile_(p) {
+  var pr = { sei: fbClean(p.sei, 20), mei: fbClean(p.mei, 20), dept: fbClean(p.dept, 40), job: fbClean(p.job, 40) };
+  if (!pr.sei || !pr.mei) return { error: "姓と名を入れてください" };
+  if (!pr.dept) return { error: "所属を選んでください" };
+  if (!pr.job) return { error: "職種を選んでください" };
+  pr.name = (pr.sei + ' ' + pr.mei).slice(0, 30);
+  return pr;
+}
+function accProfileSheet_(ss) {
+  var sh = accSheet_(ss); var hm;
+  PROFILE_COLS.forEach(function (c) { hm = ensureColumn(sh, c); });
+  return sh;
+}
+function profileRow_(pr) { return pr ? { '姓': pr.sei, '名': pr.mei, '所属': pr.dept, '職種': pr.job } : {}; }
+
 var APP_ACCOUNT_URL = 'https://sugaken411.github.io/peds-resus-app/account.html';
 var ACC_EMAIL_RE = /^[^\s@,;<>"']{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
 
@@ -1550,7 +1585,8 @@ function handleAuthAction_(ss, p) {
     if (act === 'auth_register') {
       if (!ACC_EMAIL_RE.test(email)) return { status: "error", message: "メールアドレスの形が正しくありません" };
       var prob = pwProblem_(p.password); if (prob) return { status: "error", message: prob };
-      var name = fbClean(p.name, 30);
+      var name = fbClean(p.name, 30), prof = null;
+      if (p.sei !== undefined || p.mei !== undefined) { prof = readProfile_(p); if (prof.error) return { status: "error", message: prof.error }; name = prof.name; accProfileSheet_(ss); }
       var a = accFind_(ss, email);
       if (a.v && String(safeGet(a.v, a.hm, '状態')) === '有効') return { status: "error", message: "このメールアドレスはすでに登録されています。ログインしてください" };
       if (!accountMailOn_()) {
@@ -1560,7 +1596,7 @@ function handleAuthAction_(ss, p) {
         var sn = Number(sc.get(sk) || 0);
         if (sn >= SIGNUP_PER_DAY) return { status: "error", message: "今日の登録申請が多いため、明日もう一度お試しください" };
         sc.put(sk, String(sn + 1), 86400);
-        a.sh.appendRow(createRowData(a.hm, { 'メールアドレス': email, 'ユーザー名': name, 'パスワード': hashPassword_(p.password), '状態': '承認待ち', '失敗回数': 0, 'トークン版': 1, '登録日時': nowStr_() }));
+        a.sh.appendRow(createRowData(a.hm, Object.assign({ 'メールアドレス': email, 'ユーザー名': name, 'パスワード': hashPassword_(p.password), '状態': '承認待ち', '失敗回数': 0, 'トークン版': 1, '登録日時': nowStr_() }, profileRow_(prof))));
         return { status: "success", approval: true, message: "登録を受け付けました。管理者が承認すると、このメールアドレスとパスワードでログインできます" };
       }
       if (!mailAllowed_(email)) return { status: "error", message: "確認メールを送れる回数を超えました。1時間ほどあけてお試しください" };
@@ -1573,6 +1609,43 @@ function handleAuthAction_(ss, p) {
         sendAccMail_(email, 'メールアドレスの確認', (name ? name + ' さん\n\n' : '') + '登録ありがとうございます。次のリンクを24時間以内に開くと、アカウントが使えるようになります。\n\n' + APP_ACCOUNT_URL + '#verify=' + vt);
       } catch (me) { Logger.log('確認メール送信失敗: ' + me); return { status: "error", message: "確認メールを送れませんでした。時間をおいてお試しください" }; }
       return { status: "success", message: "確認メールを送りました。メールのリンクを24時間以内に開くと使えるようになります" };
+    }
+    // メールから始める登録: ① メールアドレスだけ受け取り、登録用リンクを送る
+    if (act === 'auth_signup_start') {
+      if (!accountMailOn_()) return { status: "error", code: "mail_off", message: "今はメールでの登録を受け付けていません" };
+      if (!ACC_EMAIL_RE.test(email)) return { status: "error", message: "メールアドレスの形が正しくありません" };
+      var same = { status: "success", message: "登録用のリンクをメールで送りました。24時間以内に開いて、続きを入力してください（届かないときは迷惑メールも確かめてください）" };
+      var as = accFind_(ss, email);
+      // すでに使えるアカウントがあるときも同じ返事（登録の有無を外から分からないように）。メールは送らない
+      if (as.v && String(safeGet(as.v, as.hm, '状態')) === '有効') return same;
+      if (!mailAllowed_(email)) return { status: "error", message: "メールを送れる回数を超えました。1時間ほどあけてお試しください" };
+      var st = signTok_({ p: 'signup', e: email, exp: Date.now() + 24 * 3600000 });
+      try {
+        sendAccMail_(email, '登録の続き', '小児救急ポケットへの登録を受け付けました。次のリンクを24時間以内に開き、氏名・所属・職種・パスワードを入れると登録が終わります。\n\n' + APP_ACCOUNT_URL + '#signup=' + st);
+      } catch (me0) { Logger.log('登録メール送信失敗: ' + me0); return { status: "error", message: "メールを送れませんでした。時間をおいてお試しください" }; }
+      return same;
+    }
+    // ② メールのリンクから、氏名・所属・職種・パスワードを受け取って登録を終える（メールが届いた＝本人確認済み）
+    if (act === 'auth_signup_complete') {
+      var os = readTok_(p.token, 'signup');
+      if (!os) return { status: "error", message: "リンクが無効か、期限が切れています。もう一度メールアドレスから登録してください" };
+      var probS = pwProblem_(p.password); if (probS) return { status: "error", message: probS };
+      var prS = readProfile_(p); if (prS.error) return { status: "error", message: prS.error };
+      accProfileSheet_(ss);
+      var ac = accFind_(ss, os.e);
+      if (ac.v && String(safeGet(ac.v, ac.hm, '状態')) === '有効') return { status: "error", message: "このメールアドレスはもう登録が終わっています。ログインしてください" };
+      var hashS = hashPassword_(p.password);
+      var rowS = Object.assign({ 'メールアドレス': os.e, 'ユーザー名': prS.name, 'パスワード': hashS, '状態': '有効', '失敗回数': 0, 'ロック解除': '', '最終ログイン': nowStr_() }, profileRow_(prS));
+      if (ac.row === -1) {
+        rowS['トークン版'] = 1; rowS['登録日時'] = nowStr_();
+        ac.sh.appendRow(createRowData(ac.hm, rowS));
+        ac = accFind_(ss, os.e);
+      } else {
+        rowS['トークン版'] = Number(safeGet(ac.v, ac.hm, 'トークン版') || 1) + 1;
+        Object.keys(rowS).forEach(function (k) { if (ac.hm.hasOwnProperty(k)) { accSet_(ac, k, rowS[k]); ac.v[ac.hm[k]] = rowS[k]; } });
+        CacheService.getScriptCache().remove('accv_' + accId_(os.e));
+      }
+      return sessionFor_(ac, os.e);
     }
     if (act === 'auth_verify') {
       var o = readTok_(p.token, 'verify');
@@ -1954,7 +2027,7 @@ function accAdminList_(ss, p) {
   for (var i = 1; i < data.length; i++) {
     var em = String(safeGet(data[i], hm, 'メールアドレス')).trim().toLowerCase(); if (!em) continue;
     seen[em] = true; var rr = roles[em];
-    list.push({ email: em, name: String(safeGet(data[i], hm, 'ユーザー名')), state: String(safeGet(data[i], hm, '状態')), registered: mNorm_(safeGet(data[i], hm, '登録日時')), lastLogin: mNorm_(safeGet(data[i], hm, '最終ログイン')),
+    list.push({ email: em, name: String(safeGet(data[i], hm, 'ユーザー名')), dept: String(safeGet(data[i], hm, '所属')), job: String(safeGet(data[i], hm, '職種')), state: String(safeGet(data[i], hm, '状態')), registered: mNorm_(safeGet(data[i], hm, '登録日時')), lastLogin: mNorm_(safeGet(data[i], hm, '最終ログイン')),
       role: rr && rr.on ? normRole_(rr.raw) : '一般', roleRaw: rr ? rr.raw : '', roleOn: rr ? rr.on : false, memo: rr ? rr.memo : '' });
   }
   Object.keys(roles).forEach(function (em) {

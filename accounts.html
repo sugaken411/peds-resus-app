@@ -101,11 +101,11 @@ function row(a){
   if(a.state==='有効'&&!me)ops+=`<button class="btn ghost" onclick="act('stop','${esc(a.email)}')">停止</button>`;
   if(a.state==='停止')ops+=`<button class="btn ghost" onclick="act('resume','${esc(a.email)}')">再開</button>`;
   if(a.state!=='未登録'&&!me)ops+=`<button class="btn red" onclick="act('delete','${esc(a.email)}')">登録を削除</button>`;
-  return `<div class="acc"><div class="nm">${esc(a.name||a.email.split('@')[0])}<span class="badge ${stBadge(a.state)}">${esc(a.state||'?')}</span>${me?'<span class="badge b-me">自分</span>':''}</div><div class="em">${esc(a.email)}</div><div class="meta">${a.registered?'登録 '+esc(a.registered):''}${a.lastLogin?' ・ 最終ログイン '+esc(a.lastLogin):''}${a.roleRaw&&a.roleRaw!==a.role?' ・ シートの権限「'+esc(a.roleRaw)+'」'+(a.roleOn?'':'（無効）'):''}${a.state==='未登録'?'権限だけ先に付いています（まだ登録していません）':''}</div><div class="ops">${ops}</div></div>`;
+  return `<div class="acc"><div class="nm">${esc(a.name||a.email.split('@')[0])}<span class="badge ${stBadge(a.state)}">${esc(a.state||'?')}</span>${me?'<span class="badge b-me">自分</span>':''}</div><div class="em">${esc(a.email)}${(a.dept||a.job)?' ・ '+esc([a.dept,a.job].filter(Boolean).join(' / ')):''}</div><div class="meta">${a.registered?'登録 '+esc(a.registered):''}${a.lastLogin?' ・ 最終ログイン '+esc(a.lastLogin):''}${a.roleRaw&&a.roleRaw!==a.role?' ・ シートの権限「'+esc(a.roleRaw)+'」'+(a.roleOn?'':'（無効）'):''}${a.state==='未登録'?'権限だけ先に付いています（まだ登録していません）':''}</div><div class="ops">${ops}</div></div>`;
 }
 function render(){
   const q=document.getElementById('q').value.trim().toLowerCase();
-  const list=D.accounts.filter(a=>!q||(a.email+' '+a.name).toLowerCase().indexOf(q)>=0);
+  const list=D.accounts.filter(a=>!q||(a.email+' '+a.name+' '+(a.dept||'')+' '+(a.job||'')).toLowerCase().indexOf(q)>=0);
   const rank=r=>D.roles.indexOf(r);
   list.sort((a,b)=>rank(a.role)-rank(b.role)||a.email.localeCompare(b.email));
   const wait=D.accounts.filter(a=>a.state==='承認待ち'||a.state==='確認待ち');

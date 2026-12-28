@@ -47,9 +47,52 @@
     user = a ? { uid: a.email, email: a.email, emailVerified: true, name: a.name, role: a.role } : null;
     readyResolve(user); render(); listeners.forEach(function (fn) { try { fn(user); } catch (e) { } });
   }
+  // サーバーの設定（メールで登録するか・振り返りがログイン必須か）。5分だけ覚える
+  var flags = null;
+  function gasFlags() {
+    if (MODE !== 'gas') return Promise.resolve({});
+    try { var c = JSON.parse(sessionStorage.getItem('auth_flags_v1') || 'null'); if (c && Date.now() - c.t < 300000) { flags = c; return Promise.resolve(c); } } catch (e) { }
+    return gasPost({ action: 'auth_config' }).then(function (r) {
+      flags = { accountMail: !!(r && r.accountMail), reviewLogin: !!(r && r.reviewLogin), t: Date.now() };
+      try { sessionStorage.setItem('auth_flags_v1', JSON.stringify(flags)); } catch (e) { }
+      return flags;
+    }).catch(function () { return flags || { accountMail: false, reviewLogin: false }; });
+  }
+  // 登録のプロフィール（所属・職種は一覧から選び、「その他」なら入力）
+  var DEPTS = ['救急科', '小児科', '救急外来', 'ICU', '病棟', '手術室', '薬剤部', '臨床工学', '院外（救急隊など）'];
+  var JOBS = ['医師', '研修医', '看護師', '救急救命士', '薬剤師', '臨床工学技士', '診療放射線技師', '臨床検査技師'];
+  function pick(id, label, opts) {
+    return '<label>' + label + '</label><select id="' + id + '"><option value="">選んでください</option>' + opts.map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') + '<option value="__other">その他（入力する）</option></select>' +
+      '<input id="' + id + '-o" type="text" maxlength="40" placeholder="' + label + 'を入力" style="display:none;margin-top:6px">';
+  }
+  function profileHtml(px) {
+    return '<div style="display:flex;gap:8px"><div style="flex:1"><label>姓</label><input id="' + px + '-sei" type="text" maxlength="20" autocomplete="family-name"></div><div style="flex:1"><label>名</label><input id="' + px + '-mei" type="text" maxlength="20" autocomplete="given-name"></div></div>' +
+      pick(px + '-dept', '所属（診療科・部署）', DEPTS) + pick(px + '-job', '職種', JOBS);
+  }
+  function bindProfile(root, px) {
+    ['dept', 'job'].forEach(function (k) {
+      var sel = root.querySelector('#' + px + '-' + k), o = root.querySelector('#' + px + '-' + k + '-o');
+      if (sel && o) sel.onchange = function () { o.style.display = sel.value === '__other' ? 'block' : 'none'; if (sel.value === '__other') o.focus(); };
+    });
+  }
+  function readProfile(root, px) {
+    function v(id) { var el = root.querySelector('#' + id); return el ? el.value.trim() : ''; }
+    function sel(k) { var x = v(px + '-' + k); return x === '__other' ? v(px + '-' + k + '-o') : x; }
+    var pr = { sei: v(px + '-sei'), mei: v(px + '-mei'), dept: sel('dept'), job: sel('job') };
+    if (!pr.sei || !pr.mei) return { error: '姓と名を入れてください' };
+    if (!pr.dept) return { error: '所属を選んでください（「その他」なら入力してください）' };
+    if (!pr.job) return { error: '職種を選んでください（「その他」なら入力してください）' };
+    return pr;
+  }
+  function pwBad(pass) { return pass.length < 8 || !/[A-Za-z]/.test(pass) || !/[0-9]/.test(pass); }
+
   var gasApi = {
     login: function (email, pass) { return gasPost({ action: 'auth_login', email: email, password: pass }).then(function (r) { if (r.status !== 'success') throw { code: r.code, message: r.message }; gasSet(r); }); },
-    signup: function (email, pass, name) { return gasPost({ action: 'auth_register', email: email, password: pass, name: name }).then(function (r) { if (r.status !== 'success') throw { message: r.message }; return r; }); },
+    signup: function (email, pass, prof) { var b = { action: 'auth_register', email: email, password: pass }; if (prof && typeof prof === 'object') { b.sei = prof.sei; b.mei = prof.mei; b.dept = prof.dept; b.job = prof.job; } else b.name = prof || ''; return gasPost(b).then(function (r) { if (r.status !== 'success') throw { message: r.message }; return r; }); },
+    // メールから始める登録: ① メールアドレスを送る ② メールのリンク（account.html#signup=）から残りを送る
+    signupStart: function (email) { return gasPost({ action: 'auth_signup_start', email: email }).then(function (r) { if (r.status !== 'success') throw { message: r.message }; return r; }); },
+    signupComplete: function (tok, prof, pass) { return gasPost({ action: 'auth_signup_complete', token: tok, sei: prof.sei, mei: prof.mei, dept: prof.dept, job: prof.job, password: pass }).then(function (r) { if (r.status !== 'success') throw { message: r.message }; gasSet(r); return r; }); },
+    whoami: function () { var a = gasSaved(); return gasPost({ action: 'whoami', idToken: a ? a.token : '' }); },
     reset: function (email) { return gasPost({ action: 'auth_request_reset', email: email }).then(function (r) { if (r.status !== 'success') throw { message: r.message }; return r; }); },
     logout: function () { gasSet(null); return Promise.resolve(); },
     logoutAll: function () { var a = gasSaved(); return gasPost({ action: 'auth_logout_all', idToken: a ? a.token : '' }).then(function () { gasSet(null); }); },
@@ -104,6 +147,7 @@
     '.au-tabs button{flex:1;border:1px solid rgba(60,60,67,.2);background:#fff;border-radius:999px;padding:7px 8px;font-size:.82rem;color:#1c1c1e}' +
     '.au-tabs button.on{background:#2e7d5b;border-color:#2e7d5b;color:#fff}' +
     '.au-sheet label{display:block;font-size:.75rem;color:#6e6e73;margin:8px 0 3px}' +
+    '.au-sheet select{width:100%;box-sizing:border-box;border:1px solid rgba(60,60,67,.2);border-radius:9px;padding:9px 10px;font:inherit;font-size:.95rem;background:#fafafa;color:#1c1c1e}' +
     '.au-sheet input{width:100%;box-sizing:border-box;border:1px solid rgba(60,60,67,.2);border-radius:9px;padding:9px 10px;font:inherit;font-size:.95rem;background:#fafafa}' +
     '.au-sheet .au-go{width:100%;margin-top:12px;border:0;border-radius:10px;padding:11px 16px;background:#2e7d5b;color:#fff;font-weight:600;font-size:.95rem}' +
     '.au-sheet .au-go:disabled{opacity:.5}' +
@@ -138,8 +182,12 @@
       if (tab === 'reset') {
         h += '<p class="au-note">登録したメールアドレスに、パスワードを作り直すリンクを送ります。</p><label>メールアドレス</label><input id="au-email" type="email" autocomplete="email">' +
           '<button class="au-go" data-a="reset">リンクを送る</button><button class="au-sub" data-t="login">ログインに戻る</button>';
+      } else if (tab === 'signup' && MODE === 'gas' && flags && flags.accountMail) {
+        h += '<p class="au-note">メールアドレスに登録用のリンクを送ります。リンクを開いて、氏名・所属・職種・パスワードを入れると登録が終わります。</p>' +
+          '<label>メールアドレス</label><input id="au-email" type="email" autocomplete="email">' +
+          '<button class="au-go" data-a="signupStart">登録用のメールを送る</button>';
       } else {
-        if (tab === 'signup') h += '<label>ユーザー名（表示用・任意）</label><input id="au-name" type="text" maxlength="30" autocomplete="nickname">';
+        if (tab === 'signup') h += MODE === 'gas' ? profileHtml('au') : '<label>ユーザー名（表示用・任意）</label><input id="au-name" type="text" maxlength="30" autocomplete="nickname">';
         h += '<label>メールアドレス</label><input id="au-email" type="email" autocomplete="email">' +
           '<label>パスワード' + (tab === 'signup' ? '（英字と数字を混ぜて8文字以上）' : '') + '</label><input id="au-pass" type="password" autocomplete="' + (tab === 'signup' ? 'new-password' : 'current-password') + '">' +
           '<button class="au-go" data-a="' + tab + '">' + (tab === 'signup' ? (MODE === 'gas' ? '登録する' : '登録する（確認メールが届きます）') : 'ログイン') + '</button>';
@@ -149,6 +197,7 @@
     }
     h += '<div class="au-msg"></div>';
     b.innerHTML = '<div class="au-sheet" role="dialog" aria-label="アカウント">' + h + '</div>';
+    bindProfile(b, 'au');
     b.querySelectorAll('[data-t]').forEach(function (x) { x.onclick = function () { tab = x.getAttribute('data-t'); draw(); }; });
     b.querySelectorAll('[data-a]').forEach(function (x) { x.onclick = function () { act(x.getAttribute('data-a')); }; });
   }
@@ -184,9 +233,12 @@
     var p;
     if (a === 'login') { if (!email || !pass) return setMsg('メールアドレスとパスワードを入れてください', false); p = gasApi.login(email, pass).then(function () { close(); }); }
     else if (a === 'signup') {
-      if (pass.length < 8 || !/[A-Za-z]/.test(pass) || !/[0-9]/.test(pass)) return setMsg('パスワードは英字と数字を混ぜて8文字以上にしてください', false);
-      p = gasApi.signup(email, pass, val('au-name')).then(function (r) { setMsg((r && r.message) || '登録を受け付けました', true); });
+      var prof = readProfile(back, 'au'); if (prof.error) return setMsg(prof.error, false);
+      if (!email) return setMsg('メールアドレスを入れてください', false);
+      if (pwBad(pass)) return setMsg('パスワードは英字と数字を混ぜて8文字以上にしてください', false);
+      p = gasApi.signup(email, pass, prof).then(function (r) { setMsg((r && r.message) || '登録を受け付けました', true); });
     }
+    else if (a === 'signupStart') { if (!email) return setMsg('メールアドレスを入れてください', false); p = gasApi.signupStart(email).then(function (r) { setMsg((r && r.message) || 'メールを送りました', true); }); }
     else if (a === 'reset') { if (!email) return setMsg('メールアドレスを入れてください', false); p = gasApi.reset(email).then(function () { setMsg('登録があれば、パスワードを作り直すメールを送りました（30分有効）', true); }); }
     else if (a === 'logout') p = gasApi.logout().then(function () { close(); });
     else if (a === 'logoutAll') { if (!confirm('この端末も含め、すべての端末でログアウトします。よろしいですか？')) return; p = gasApi.logoutAll().then(function () { close(); }); }
@@ -198,7 +250,7 @@
   function open(why) {
     if (!enabled) { alert('アカウント機能はまだ準備中です'); return; }
     reason = why || ''; tab = 'login'; sheet();
-    load().then(function () { return ready; }).then(function () { draw(); back.classList.add('on'); });
+    Promise.all([load().then(function () { return ready; }), gasFlags()]).then(function () { draw(); back.classList.add('on'); });
   }
 
   function label() { return user ? '👤 ' + (user.name || user.email.split('@')[0]) + (user.emailVerified ? '' : '（未確認）') : '👤 ログイン'; }
@@ -209,5 +261,6 @@
   }
   function onChange(fn) { listeners.push(fn); if (enabled) load(); }
 
-  window.Auth = { enabled: enabled, mode: MODE, gas: gasApi, ready: ready, load: load, getToken: getToken, onChange: onChange, open: open, mount: mount, get user() { return user; } };
+  function openTab(t, why) { open(why); tab = t; Promise.all([ready, gasFlags()]).then(function () { draw(); }); }
+  window.Auth = { enabled: enabled, mode: MODE, gas: gasApi, ready: ready, load: load, getToken: getToken, onChange: onChange, open: open, openTab: openTab, mount: mount, flags: gasFlags, profileHtml: profileHtml, bindProfile: bindProfile, readProfile: readProfile, get user() { return user; } };
 })();
