@@ -775,7 +775,7 @@ function buildSteroid(main){
     const a=STEROIDS[+card.querySelector('#stFrom').value],v=parseFloat(card.querySelector('#stDose').value);
     const eqv=s=>v>0?f(v/a.eq*s.eq)+' mg':'--';
     card.querySelector('#stInst').innerHTML=v>0?`<b>院内採用で言うと</b><br>${STEROIDS.filter(s=>s.inst).map(s=>`${s.inst}（${s.n}） <b style="font-size:18px">${eqv(s)}</b>`).join('<br>')}`:'量を入れると、院内採用のソル・コーテフとソル・メドロールでの量を出します';
-    card.querySelector('#stTbl').innerHTML='<tr><th>一般名・商品名</th><th>同等の量</th></tr>'+STEROIDS.map(s=>`<tr class="${s===a?'picked':''}"><td><b>${s.n}</b>${s.inst?' <span style="font-size:11px;font-weight:700;color:#fff;background:#0a84ff;border-radius:5px;padding:1px 5px">院内採用 ${s.inst}</span>':''}<br><span style="font-size:12px">${s.b}</span>${s.g?`<br><span style="font-size:11px;color:var(--ink-faint)">後発品: ${s.g}</span>`:''}</td><td style="white-space:nowrap"><b>${eqv(s)}</b></td></tr>`).join('');
+    card.querySelector('#stTbl').innerHTML='<tr><th>一般名・商品名</th><th>同等の量</th></tr>'+STEROIDS.map(s=>`<tr class="${s===a?'picked':''}"><td><b>${s.n}</b>${s.inst?' <span style="font-size:11px;font-weight:700;color:#fff;background:#0a84ff;border-radius:5px;padding:1px 5px">院内採用 '+s.inst+'</span>':''}<br><span style="font-size:12px">${s.b}</span>${s.g?`<br><span style="font-size:11px;color:var(--ink-faint)">後発品: ${s.g}</span>`:''}</td><td style="white-space:nowrap"><b>${eqv(s)}</b></td></tr>`).join('');
   }
   card.querySelectorAll('input,select').forEach(i=>i.addEventListener('input',update));update();
 
