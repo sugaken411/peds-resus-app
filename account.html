@@ -14,6 +14,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;bac
 h1{font-size:1.1rem;margin-bottom:8px}
 p{font-size:.9rem;margin:6px 0}
 label{display:block;font-size:.75rem;color:var(--sub);margin:10px 0 3px}
+select{width:100%;border:1px solid rgba(60,60,67,.2);border-radius:9px;padding:10px;font:inherit;font-size:16px;background:#fafafa;color:var(--ink)}
 input{width:100%;border:1px solid rgba(60,60,67,.2);border-radius:9px;padding:10px;font:inherit;font-size:16px;background:#fafafa}
 button{width:100%;margin-top:14px;border:0;border-radius:10px;padding:12px;background:var(--peds);color:#fff;font-weight:600;font-size:1rem}
 button:disabled{opacity:.5}
@@ -26,15 +27,29 @@ a.top{display:inline-block;margin-top:14px;color:var(--peds);font-size:.9rem}
 <script src="js/auth-config.js"></script>
 <script src="js/auth.js"></script>
 <script>
-// メールのリンク（#verify=… / #reset=…）を受け取る。トークンは読み取ったらアドレス欄から消す
+// メールのリンク（#signup=… / #verify=… / #reset=…）を受け取る。トークンは読み取ったらアドレス欄から消す
 (function(){
   var box=document.getElementById('box');
-  var h=location.hash.slice(1),m=h.match(/^(verify|reset)=([A-Za-z0-9._-]{20,3000})$/);
+  var h=location.hash.slice(1),m=h.match(/^(signup|verify|reset)=([A-Za-z0-9._-]{20,3000})$/);
   if(m)history.replaceState(null,'',location.pathname);
   var top='<a class="top" href="index.html">‹ トップへ</a>';
   function show(t,html){box.innerHTML='<h1>'+t+'</h1>'+html}
   if(!window.Auth||Auth.mode!=='gas'){show('アカウント','<p>この画面は使えません。</p>'+top);return}
   if(!m){show('アカウント','<p>ログインや登録は、トップや各画面の「👤 ログイン」からできます。</p>'+top);return}
+  if(m[1]==='signup'){
+    show('登録の続き','<p>氏名・所属・職種と、パスワードを入れると登録が終わります。</p>'+Auth.profileHtml('sg')+'<label>パスワード（英字と数字を混ぜて8文字以上）</label><input id="p1" type="password" autocomplete="new-password"><label>もう一度</label><input id="p2" type="password" autocomplete="new-password"><p style="font-size:.75rem;color:var(--sub)">パスワードはそのまま保存せず、元に戻せない形（ハッシュ）にしてから保存します。他のサービスと同じパスワードは使わないでください。</p><button id="go">登録する</button><div class="msg" id="msg"></div>');
+    Auth.bindProfile(box,'sg');
+    document.getElementById('go').onclick=function(){
+      var pr=Auth.readProfile(box,'sg'),a=document.getElementById('p1').value,b=document.getElementById('p2').value,msg=document.getElementById('msg'),btn=this;
+      if(pr.error){msg.className='msg ng';msg.textContent=pr.error;return}
+      if(a!==b){msg.className='msg ng';msg.textContent='2つのパスワードが違います';return}
+      if(a.length<8||!/[A-Za-z]/.test(a)||!/[0-9]/.test(a)){msg.className='msg ng';msg.textContent='パスワードは英字と数字を混ぜて8文字以上にしてください';return}
+      btn.disabled=true;msg.className='msg ok';msg.textContent='登録しています…';
+      Auth.gas.signupComplete(m[2],pr,a).then(function(r){show('登録が終わりました','<p class="ok">ログインしました。お気に入り・メモはこの端末と同期されます。</p>'+((r&&r.role&&r.role!=='一般')?'':'<p>小児振り返りを使うには、上位管理者が「メンバー」以上の権限を付けます。</p>')+top)})
+        .catch(function(e){btn.disabled=false;msg.className='msg ng';msg.textContent=(e&&e.message)||'通信できませんでした'});
+    };
+    return;
+  }
   if(m[1]==='verify'){
     show('メールアドレスの確認','<p>確認しています…</p>');
     Auth.gas.verify(m[2]).then(function(){show('登録が終わりました','<p class="ok">メールアドレスを確認し、ログインしました。お気に入り・メモはこの端末と同期されます。</p>'+top)})
