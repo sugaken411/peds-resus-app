@@ -95,10 +95,11 @@
 <div id="global-loader">
   <div class="spinner"></div>
   <div style="font-size: 15px; font-weight: 800; color: var(--ink);">事案アーカイブを読み込み中...</div>
+  <a href="index.html" style="margin-top:22px;font-size:15px;font-weight:700;color:#1f6feb;text-decoration:none;">🏠 トップに戻る</a>
 </div>
 
 <header>
-  <button type="button" class="hdr-btn" onclick="location.href='portal.html'">◀ 振り返り</button>
+  <span style="display:flex;gap:10px"><button type="button" class="hdr-btn" onclick="location.href='index.html'">🏠 トップ</button><button type="button" class="hdr-btn" onclick="location.href='portal.html'">‹ 振り返り</button></span>
   <div class="hdr-title">🔍 事案検索<span class="version-tag">v1.1</span></div>
   <span id="auth-slot"></span>
   <button type="button" class="hdr-btn" onclick="fetchData(true)">🔄 更新</button>
