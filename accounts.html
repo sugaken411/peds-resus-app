@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f2f2f7">
+<title>アカウント管理</title>
+<style>
+:root{--bg:#f2f2f7;--card:#fff;--ink:#1c1c1e;--sub:#6e6e73;--line:rgba(60,60,67,.14);--ac:#2e7d5b;--ac-soft:#e3f2ea;--red:#d32f2f;--red-soft:#ffebeb;--amber:#b26a00;--amber-soft:#fff4e0;--safe-top:env(safe-area-inset-top);--safe-bot:env(safe-area-inset-bottom)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;background:var(--bg);color:var(--ink);line-height:1.45;font-size:15px;padding-top:calc(52px + var(--safe-top));padding-bottom:calc(30px + var(--safe-bot))}
+button,input,select{font:inherit;color:inherit}
+input,select{font-size:16px}
+header{position:fixed;top:0;left:0;right:0;z-index:20;padding:calc(8px + var(--safe-top)) 12px 8px;background:rgba(242,242,247,.94);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-bottom:.5px solid var(--line)}
+.hdr{display:flex;align-items:center;gap:8px;max-width:900px;margin:0 auto}
+.hdr h1{font-size:1rem;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hdr a{font-size:.85rem;color:var(--ac);text-decoration:none;padding:6px 4px}
+main{max-width:900px;margin:0 auto;padding:10px 12px}
+.card{background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.card h2{font-size:.95rem;margin-bottom:8px}
+.note{font-size:.78rem;color:var(--sub)}
+.err{font-size:.85rem;color:var(--red);background:var(--red-soft);border-radius:8px;padding:7px 9px;margin:6px 0}
+.btn{border:0;border-radius:10px;padding:8px 12px;background:var(--ac);color:#fff;font-weight:600;cursor:pointer;font-size:.85rem}
+.btn.ghost{background:#e9e9ee;color:var(--ink)}
+.btn.red{background:var(--red-soft);color:var(--red)}
+.btn:disabled{opacity:.5}
+.acc{border-top:.5px solid var(--line);padding:10px 0}
+.acc:first-child{border-top:0}
+.acc .nm{font-weight:600}
+.acc .em{font-size:.8rem;color:var(--sub);word-break:break-all}
+.acc .meta{font-size:.74rem;color:var(--sub);margin-top:2px}
+.acc .ops{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:7px}
+.acc select{border:1px solid var(--line);border-radius:9px;padding:6px 8px;background:#fafafa}
+.badge{display:inline-block;font-size:.72rem;border-radius:6px;padding:1px 7px;margin-left:6px;font-weight:400;background:#eee;color:var(--sub)}
+.b-wait{background:var(--amber-soft);color:var(--amber)}
+.b-stop{background:var(--red-soft);color:var(--red)}
+.b-ok{background:var(--ac-soft);color:var(--ac)}
+.b-me{background:#e4edf8;color:#1f4f8a}
+table.roles{width:100%;border-collapse:collapse;font-size:.8rem}
+table.roles td{border-top:.5px solid var(--line);padding:5px 4px;vertical-align:top}
+table.roles td:first-child{white-space:nowrap;font-weight:600;padding-right:10px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 2px}
+.bar input{flex:1;min-width:10em;border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:#fafafa}
+.toast{position:fixed;left:50%;bottom:calc(20px + var(--safe-bot));transform:translateX(-50%);background:#1c1c1e;color:#fff;border-radius:10px;padding:9px 14px;font-size:.85rem;z-index:80;display:none;max-width:92vw}
+</style>
+</head>
+<body>
+<header><div class="hdr"><a href="portal.html">‹ 小児振り返り</a><h1>👥 アカウント管理</h1><span id="auth-slot"></span></div></header>
+<main>
+  <div id="gate" class="card"><p class="note">読み込み中…</p></div>
+  <div id="app" style="display:none">
+    <div class="card" id="waitBox" style="display:none"></div>
+    <div class="card">
+      <h2>アカウント <span class="note" id="count"></span></h2>
+      <div class="bar"><input type="search" id="q" placeholder="名前・メールで絞り込む" oninput="render()"></div>
+      <div id="list"></div>
+    </div>
+    <div class="card">
+      <h2>権限の段階</h2>
+      <table class="roles">
+        <tr><td>上位管理者</td><td>この画面でアカウントを管理（承認・停止・権限の変更）。下の権限もすべて</td></tr>
+        <tr><td>管理者</td><td>マスタデータの編集・事案の削除。下の権限もすべて</td></tr>
+        <tr><td>メンバー</td><td>病院のスタッフ。小児振り返りを使う人（事案の読み取りは今は公開のままなので、閉じたときに入れる人の印です）</td></tr>
+        <tr><td>一般</td><td>ポケット支援ツールだけ（お気に入り・メモの同期）。登録しただけの人はこれ</td></tr>
+      </table>
+      <p class="note" style="margin-top:8px">登録すると「承認待ち」になり、ここで承認するとログインできます。パスワードを忘れた人は「登録を削除」すると、同じメールでもう一度登録できます（権限はそのまま残ります）。操作は「アカウント操作履歴」シートに残ります。</p>
+    </div>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+<script src="js/auth-config.js"></script>
+<script src="js/auth.js"></script>
+<script>
+const GAS=(window.AUTH_CONFIG||{}).gasUrl;
+let D={accounts:[],roles:[],me:''};
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function toast(t){const el=document.getElementById('toast');el.textContent=t;el.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>el.style.display='none',4000)}
+async function api(body){const tok=window.Auth?await Auth.getToken():'';const r=await fetch(GAS,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({idToken:tok},body))});return r.json()}
+function gate(h){const g=document.getElementById('gate');g.style.display='block';g.innerHTML=h;document.getElementById('app').style.display='none'}
+let seenUser;
+async function start(){
+  if(!window.Auth||!Auth.enabled){gate('<p>アカウントの仕組みが使えません。</p>');return}
+  if(!start.mounted){Auth.mount(document.getElementById('auth-slot'));start.mounted=1}
+  await Auth.ready;if(seenUser===undefined)seenUser=Auth.user?Auth.user.email:'';
+  if(!Auth.user){gate('<h2>ログインしてください</h2><p class="note" style="margin:6px 0 10px">アカウントを管理できるのは「上位管理者」だけです。</p><button class="btn" onclick="Auth.open(\'アカウントを管理するにはログインしてください\')">👤 ログイン</button>');return}
+  await load();
+}
+if(window.Auth&&Auth.onChange)Auth.onChange(u=>{const em=u?u.email:'';if(seenUser===undefined){seenUser=em;return}if(em===seenUser)return;seenUser=em;start()});
+async function load(){
+  let r;try{r=await api({action:'acc_list'})}catch(e){gate('<p class="err">通信できませんでした。電波を確認して、もう一度開いてください。</p>');return}
+  if(r.status!=='success'){if(r.code==='login_required'){Auth.gas.logout();return}gate('<h2>この画面は使えません</h2><p class="err">'+esc(r.message||'読み込めませんでした')+'</p>');return}
+  D=r;document.getElementById('gate').style.display='none';document.getElementById('app').style.display='block';render();
+}
+const stBadge=s=>s==='有効'?'b-ok':(s==='承認待ち'||s==='確認待ち')?'b-wait':s==='停止'?'b-stop':'';
+function row(a){
+  const me=a.email===D.me,wait=a.state==='承認待ち'||a.state==='確認待ち';
+  const opts=D.roles.map(x=>`<option ${x===a.role?'selected':''}>${esc(x)}</option>`).join('');
+  let ops=`<label class="note">権限 <select onchange="setRole('${esc(a.email)}',this)" data-was="${esc(a.role)}">${opts}</select></label>`;
+  if(wait)ops+=`<button class="btn" onclick="act('approve','${esc(a.email)}')">承認する</button>`;
+  if(a.state==='有効'&&!me)ops+=`<button class="btn ghost" onclick="act('stop','${esc(a.email)}')">停止</button>`;
+  if(a.state==='停止')ops+=`<button class="btn ghost" onclick="act('resume','${esc(a.email)}')">再開</button>`;
+  if(a.state!=='未登録'&&!me)ops+=`<button class="btn red" onclick="act('delete','${esc(a.email)}')">登録を削除</button>`;
+  return `<div class="acc"><div class="nm">${esc(a.name||a.email.split('@')[0])}<span class="badge ${stBadge(a.state)}">${esc(a.state||'?')}</span>${me?'<span class="badge b-me">自分</span>':''}</div><div class="em">${esc(a.email)}</div><div class="meta">${a.registered?'登録 '+esc(a.registered):''}${a.lastLogin?' ・ 最終ログイン '+esc(a.lastLogin):''}${a.roleRaw&&a.roleRaw!==a.role?' ・ シートの権限「'+esc(a.roleRaw)+'」'+(a.roleOn?'':'（無効）'):''}${a.state==='未登録'?'権限だけ先に付いています（まだ登録していません）':''}</div><div class="ops">${ops}</div></div>`;
+}
+function render(){
+  const q=document.getElementById('q').value.trim().toLowerCase();
+  const list=D.accounts.filter(a=>!q||(a.email+' '+a.name).toLowerCase().indexOf(q)>=0);
+  const rank=r=>D.roles.indexOf(r);
+  list.sort((a,b)=>rank(a.role)-rank(b.role)||a.email.localeCompare(b.email));
+  const wait=D.accounts.filter(a=>a.state==='承認待ち'||a.state==='確認待ち');
+  const wb=document.getElementById('waitBox');
+  wb.style.display=wait.length?'block':'none';
+  wb.innerHTML=wait.length?`<h2>⏳ 承認待ち ${wait.length}件</h2>`+wait.map(row).join(''):'';
+  document.getElementById('count').textContent=D.accounts.length+'件';
+  document.getElementById('list').innerHTML=list.filter(a=>wait.indexOf(a)<0).map(row).join('')||'<p class="note">該当するアカウントがありません</p>';
+}
+async function send(body,okMsg){
+  let r;try{r=await api(Object.assign({action:'acc_update'},body))}catch(e){r={status:'error',message:'通信できませんでした'}}
+  if(r.status==='success'){toast(okMsg);await load();return true}
+  toast(r.message||'できませんでした');await load();return false;
+}
+function setRole(email,sel){
+  const role=sel.value,was=sel.getAttribute('data-was');
+  if(!confirm(`${email} の権限を「${was}」から「${role}」に変えますか？`)){sel.value=was;return}
+  send({op:'role',email,role},'権限を「'+role+'」にしました');
+}
+function act(op,email){
+  const msg={approve:`${email} を承認しますか？ このメールアドレスとパスワードでログインできるようになります。`,stop:`${email} を停止しますか？ ログイン中の端末もすぐ使えなくなります（再開できます）。`,resume:`${email} を再開しますか？`,delete:`${email} の登録を削除しますか？ パスワードも消えるので、本人がもう一度登録できるようになります（権限は残ります）。`}[op];
+  if(!confirm(msg))return;
+  send({op,email},{approve:'承認しました',stop:'停止しました',resume:'再開しました',delete:'登録を削除しました'}[op]);
+}
+start();
+</script>
+</body>
+</html>
