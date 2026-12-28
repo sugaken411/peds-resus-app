@@ -752,25 +752,30 @@ function buildBaxter(main){
 // ---------- ステロイド換算・使い分け ----------
 // 換算量は臨床で広く使われる値。資料により幅がある薬は表に併記する。フルドロコルチゾンは抗炎症目的で使わないため換算しない
 const STEROIDS=[
-  {n:'ヒドロコルチゾン', b:'ソル・コーテフ、ハイドロコートン、コートリル', eq:20, gc:'1', mc:'1', bio:'8〜12時間', pl:'1.5〜2時間'},
-  {n:'プレドニゾロン', b:'水溶性プレドニン、プレドニン', eq:5, gc:'4', mc:'0.8', bio:'12〜36時間', pl:'2〜4時間'},
-  {n:'メチルプレドニゾロン', b:'ソル・メドロール、メドロール', eq:4, gc:'5', mc:'0.5', bio:'12〜36時間', pl:'3時間前後'},
-  {n:'デキサメタゾン', b:'デキサート、デカドロン', eq:0.75, gc:'25〜30', mc:'ほぼ0', bio:'36〜72時間', pl:'3〜4時間', r:'0.5〜0.75'},
-  {n:'ベタメタゾン', b:'リンデロン', eq:0.6, gc:'25〜30', mc:'ほぼ0', bio:'36〜72時間', pl:'5時間前後', r:'0.5〜0.75'},
+  {n:'ヒドロコルチゾン', b:'ソル・コーテフ、サクシゾン、ハイドロコートン、コートリル（錠）', g:'ヒドロコルチゾンコハク酸エステルNa注射用「NIG」「武田テバ」', inst:'ソル・コーテフ', eq:20, gc:'1', mc:'1', bio:'8〜12時間', pl:'1.5〜2時間'},
+  {n:'プレドニゾロン', b:'水溶性プレドニン、プレドニン（錠）', g:'', eq:5, gc:'4', mc:'0.8', bio:'12〜36時間', pl:'2〜4時間'},
+  {n:'メチルプレドニゾロン', b:'ソル・メドロール、メドロール（錠）', g:'メチルプレドニゾロンコハク酸エステルNa注射用「サワイ」「AFP」、注射用プリドール', inst:'ソル・メドロール', eq:4, gc:'5', mc:'0.5', bio:'12〜36時間', pl:'3時間前後'},
+  {n:'デキサメタゾン', b:'デキサート、デカドロン、オルガドロン', g:'', eq:0.75, gc:'25〜30', mc:'ほぼ0', bio:'36〜72時間', pl:'3〜4時間', r:'0.5〜0.75'},
+  {n:'ベタメタゾン', b:'リンデロン、リノロサール', g:'', eq:0.6, gc:'25〜30', mc:'ほぼ0', bio:'36〜72時間', pl:'5時間前後', r:'0.5〜0.75'},
 ];
+// 院内採用（2026-12-28 本人確認）: ソル・メドロール、ソル・コーテフ。後発品の名前は PMDA・医薬品データベースの一覧で確認
 function buildSteroid(main){
   main.appendChild(head('ステロイド換算・使い分け', '全身投与ステロイドの等価用量(抗炎症作用)と、成人救急での選び方', 'both'));
   const card=document.createElement('div');card.className='card';
   card.innerHTML=`<div class="two-col">
-      <div class="field"><label class="flabel">いま使っている薬</label><select id="stFrom">${STEROIDS.map((s,i)=>`<option value="${i}">${s.n}</option>`).join('')}</select></div>
-      <div class="field"><label class="flabel">量 (mg、1回量でも1日量でも)</label><input type="number" id="stDose" value="200" min="0" step="any" inputmode="decimal"></div>
-    </div><div class="tblwrap" style="overflow-x:auto"><table class="lookup" id="stTbl"></table></div>
+      <div class="field"><label class="flabel">いま使っている薬</label><select id="stFrom">${STEROIDS.map((s,i)=>`<option value="${i}">${s.n}（${s.b.split('、')[0]}）${s.inst?' ★院内採用':''}</option>`).join('')}</select></div>
+      <div class="field"><label class="flabel">量 (mg、1回量でも1日量でも)</label><input type="number" id="stDose" value="100" min="0" step="any" inputmode="decimal"></div>
+    </div><div id="stInst" style="margin:4px 0 10px;padding:10px 12px;border-radius:10px;background:#e8f0fb;font-size:15px;line-height:1.6"></div>
+    <div class="tblwrap" style="overflow-x:auto"><table class="lookup" id="stTbl"></table></div>
+    <div class="small-note" style="margin-top:6px">同じ強さの目安（mg）: ${STEROIDS.map(s=>`${s.n} ${s.r||s.eq}`).join(' ＝ ')}</div>
     <div class="small-note">抗炎症作用(糖質コルチコイド作用)だけをそろえた目安です。鉱質コルチコイド作用、作用時間、投与経路はそろわないため、副腎不全やショックでは換算量でそのまま置き換えないでください。デキサメタゾンとベタメタゾンの換算量は資料により0.5〜0.75mgの幅があります。</div>`;
   main.appendChild(card);
   const f=n=>String(Number(n.toPrecision(3)));
   function update(){
     const a=STEROIDS[+card.querySelector('#stFrom').value],v=parseFloat(card.querySelector('#stDose').value);
-    card.querySelector('#stTbl').innerHTML='<tr><th>薬剤</th><th>同等の量</th></tr>'+STEROIDS.map(s=>`<tr class="${s===a?'picked':''}"><td><b>${s.n}</b><br><span style="font-size:11px;color:var(--ink-faint)">${s.b}</span></td><td><b>${v>0?f(v/a.eq*s.eq)+' mg':'--'}</b></td></tr>`).join('');
+    const eqv=s=>v>0?f(v/a.eq*s.eq)+' mg':'--';
+    card.querySelector('#stInst').innerHTML=v>0?`<b>院内採用で言うと</b><br>${STEROIDS.filter(s=>s.inst).map(s=>`${s.inst}（${s.n}） <b style="font-size:18px">${eqv(s)}</b>`).join('<br>')}`:'量を入れると、院内採用のソル・コーテフとソル・メドロールでの量を出します';
+    card.querySelector('#stTbl').innerHTML='<tr><th>一般名・商品名</th><th>同等の量</th></tr>'+STEROIDS.map(s=>`<tr class="${s===a?'picked':''}"><td><b>${s.n}</b>${s.inst?' <span style="font-size:11px;font-weight:700;color:#fff;background:#0a84ff;border-radius:5px;padding:1px 5px">院内採用 ${s.inst}</span>':''}<br><span style="font-size:12px">${s.b}</span>${s.g?`<br><span style="font-size:11px;color:var(--ink-faint)">後発品: ${s.g}</span>`:''}</td><td style="white-space:nowrap"><b>${eqv(s)}</b></td></tr>`).join('');
   }
   card.querySelectorAll('input,select').forEach(i=>i.addEventListener('input',update));update();
 
