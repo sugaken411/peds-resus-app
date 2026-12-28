@@ -1,4 +1,4 @@
-// バージョン: V6.62 (マスタをアプリから編集: master_fetch / master_save / master_history、「無効」列の行は配信しない)
+// バージョン: V6.63 (権限を4段階に: 上位管理者・管理者・メンバー・一般。アカウント管理 acc_list / acc_update)
 // ※このファイルはリポジトリ管理用のミラーです。実際の反映には
 //   script.google.com のプロジェクトに貼り付けて「新しいデプロイ」または
 //   既存デプロイの「新バージョン」として公開する必要があります。
@@ -348,7 +348,7 @@ function doPost(e) {
         if (!delAcc) return jsonOut_({ status: "error", code: "login_required", message: "削除するにはログインが必要です" });
         if (!delAcc.emailVerified) return jsonOut_({ status: "error", code: "email_unverified", message: "メールアドレスの確認が済んでいません（届いた確認メールのリンクを開いてください）" });
         var delRole = accountRole_(ss, delAcc.email);
-        if (delRole !== '管理者' && delRole !== '削除可') return jsonOut_({ status: "error", code: "forbidden", message: "このアカウントには削除の権限がありません（管理者に「アカウント権限」シートへの追加を頼んでください）" });
+        if (roleRank_(delRole) < 2) return jsonOut_({ status: "error", code: "forbidden", message: "事案を削除できるのは「管理者」以上のアカウントだけです（上位管理者に権限の変更を頼んでください）" });
         delWho = delAcc.email;
       }
       var delSheet = ss.getSheetByName('事案アーカイブ');
@@ -661,7 +661,11 @@ function doPost(e) {
       return jsonOut_(syncUserData_(ss, parsedPayload));
     }
 
-    // 14. マスタの編集（master.html）。ログイン＋「アカウント権限」で 管理者/編集可 の人だけ
+    // 15. アカウントの管理（accounts.html）。上位管理者だけ
+    if (parsedPayload.action === "acc_list") return jsonOut_(accAdminList_(ss, parsedPayload));
+    if (parsedPayload.action === "acc_update") return jsonOut_(accAdminUpdate_(ss, parsedPayload));
+
+    // 14. マスタの編集（master.html）。ログイン＋「アカウント権限」で 管理者 以上の人だけ
     if (parsedPayload.action === "master_fetch") return jsonOut_(masterFetch_(ss, parsedPayload));
     if (parsedPayload.action === "master_save") return jsonOut_(masterSave_(ss, parsedPayload));
     if (parsedPayload.action === "master_history") return jsonOut_(masterHistory_(ss, parsedPayload));
@@ -1304,7 +1308,17 @@ function verifyAccount_(idToken) {
   return acc;
 }
 
-// 「アカウント権限」シート: メールアドレス / 権限（管理者・削除可・編集可・閲覧） / 有効（◯で有効） / メモ。編集可=マスタの編集、削除可=事案の削除、管理者=両方
+// 「アカウント権限」シート: メールアドレス / 権限 / 有効（◯で有効） / メモ
+// 権限は4段階（上が下の権限をすべて持つ）:
+//   上位管理者 … アカウントの管理（承認・停止・権限の変更）。アプリの accounts.html
+//   管理者     … マスタの編集（master.html）と事案の削除
+//   メンバー   … 病院のスタッフ（小児振り返り。事案の読み取りは今は公開のままなので、閉じたときに入れる人）
+//   一般       … ポケット支援ツールだけ（シートに無い人・有効が◯でない人もこれ）
+// 古い名前も読める: 編集可・削除可 → 管理者、閲覧 → メンバー（V6.62までの「管理者」は上位管理者に書き換え済み）
+var ROLE_NAMES = ['一般', 'メンバー', '管理者', '上位管理者'];
+var ROLE_ALIASES = { '編集可': '管理者', '削除可': '管理者', '閲覧': 'メンバー' };
+function normRole_(r) { r = String(r || '').trim(); if (ROLE_ALIASES[r]) r = ROLE_ALIASES[r]; return ROLE_NAMES.indexOf(r) === -1 ? '一般' : r; }
+function roleRank_(r) { return ROLE_NAMES.indexOf(normRole_(r)); }
 function ensureAccountSheet_(ss) {
   return ensureSheetWithHeaders(ss, 'アカウント権限', ['メールアドレス', '権限', '有効', 'メモ']);
 }
@@ -1316,10 +1330,10 @@ function accountRole_(ss, email) {
   var hm = getHeaderMap(sh); var data = sh.getDataRange().getValues();
   for (var i = 1; i < data.length; i++) {
     if (String(safeGet(data[i], hm, 'メールアドレス')).trim().toLowerCase() !== email) continue;
-    if (String(safeGet(data[i], hm, '有効')).trim() !== '◯') return '';
-    return String(safeGet(data[i], hm, '権限')).trim();
+    if (String(safeGet(data[i], hm, '有効')).trim() !== '◯') return '一般';
+    return normRole_(safeGet(data[i], hm, '権限'));
   }
-  return '';
+  return '一般';
 }
 
 // お気に入り・メモ: 端末とシートの内容を、項目ごとに新しい方を残して合わせる。
@@ -1634,11 +1648,10 @@ function testAccountHash() {
 
 
 // ===================== マスタの編集（アプリの「マスタデータ管理」画面 master.html から） =====================
-// ログインして「アカウント権限」シートで 権限=管理者 または 編集可（有効=◯）の人だけが使える。
+// ログインして「アカウント権限」シートで 権限=管理者 か 上位管理者（有効=◯）の人だけが使える。
 // 列は位置＋見出し名で指定し（セットは同じ見出しが並ぶため）、行は読んだときの内容の指紋で
 // 「その間に誰かが変えていないか」を確かめてから書く。変更は1項目ずつ「マスタ変更履歴」に残す。
 // 行は消さず、「無効」列に◯を入れて配信から外す（戻すときは◯を消す）。
-var MASTER_EDIT_ROLES = ['管理者', '編集可'];
 var MASTER_HIST_SHEET = 'マスタ変更履歴';
 var MASTER_HIST_HEADERS = ['日時', '編集者', '表', 'シート', '行', '操作', '名前', '項目', '変更前', '変更後', '理由'];
 var MASTER_OFF_COL = '無効';
@@ -1719,7 +1732,7 @@ function masterAuth_(ss, p) {
   if (!acc) return { error: { status: "error", code: "login_required", message: "マスタを編集するにはログインが必要です" } };
   if (!acc.emailVerified) return { error: { status: "error", code: "email_unverified", message: "メールアドレスの確認が済んでいません" } };
   var role = accountRole_(ss, acc.email);
-  if (MASTER_EDIT_ROLES.indexOf(role) === -1) return { error: { status: "error", code: "forbidden", message: "このアカウントにはマスタを編集する権限がありません（管理者に「アカウント権限」シートで「編集可」を付けてもらってください）", email: acc.email } };
+  if (roleRank_(role) < 2) return { error: { status: "error", code: "forbidden", message: "マスタを編集できるのは「管理者」以上のアカウントだけです（上位管理者に権限の変更を頼んでください）", email: acc.email, role: role } };
   return { acc: acc, role: role };
 }
 
@@ -1909,5 +1922,115 @@ function masterSave_(ss, p) {
 
     var now = mRowNorm_(sh.getRange(target, 1, 1, n).getValues()[0], n);
     return { status: "success", row: target, v: now, h: mHash_(now), headers: headers, shifted: op === 'add' && !!rowNo };
+  } finally { lock.releaseLock(); }
+}
+
+
+// ===================== アカウントの管理（上位管理者が accounts.html から） =====================
+// 「アカウント」シート（登録・状態）と「アカウント権限」シート（権限）をまとめて見せ、
+// 承認（承認待ち→有効）・停止・再開・権限の変更・登録の削除（パスワードを忘れた人がもう一度登録できるように）をする。
+// 操作は「アカウント操作履歴」に残す。最後の上位管理者を下げる・止めることはできない。
+var ACC_LOG_SHEET = 'アカウント操作履歴';
+function accAdminAuth_(ss, p) {
+  if (!authEnabled_()) return { error: { status: "error", code: "auth_disabled", message: "アカウントの仕組みが止まっています" } };
+  var me = verifyAccount_(p.idToken);
+  if (!me) return { error: { status: "error", code: "login_required", message: "ログインが必要です" } };
+  var role = accountRole_(ss, me.email);
+  if (roleRank_(role) < 3) return { error: { status: "error", code: "forbidden", message: "アカウントを管理できるのは「上位管理者」だけです", role: role } };
+  return { me: me, role: role };
+}
+function accRoleRows_(ss) {
+  var sh = ensureAccountSheet_(ss); var hm = getHeaderMap(sh); var data = sh.getDataRange().getValues(); var out = {};
+  for (var i = 1; i < data.length; i++) {
+    var em = String(safeGet(data[i], hm, 'メールアドレス')).trim().toLowerCase(); if (!em || out[em]) continue;
+    out[em] = { row: i + 1, raw: String(safeGet(data[i], hm, '権限')).trim(), on: String(safeGet(data[i], hm, '有効')).trim() === '◯', memo: String(safeGet(data[i], hm, 'メモ')) };
+  }
+  return { sh: sh, hm: hm, rows: out };
+}
+function accAdminList_(ss, p) {
+  var au = accAdminAuth_(ss, p); if (au.error) return au.error;
+  var a = accSheet_(ss); var hm = getHeaderMap(a); var data = a.getDataRange().getValues();
+  var roles = accRoleRows_(ss).rows; var seen = {}; var list = [];
+  for (var i = 1; i < data.length; i++) {
+    var em = String(safeGet(data[i], hm, 'メールアドレス')).trim().toLowerCase(); if (!em) continue;
+    seen[em] = true; var rr = roles[em];
+    list.push({ email: em, name: String(safeGet(data[i], hm, 'ユーザー名')), state: String(safeGet(data[i], hm, '状態')), registered: mNorm_(safeGet(data[i], hm, '登録日時')), lastLogin: mNorm_(safeGet(data[i], hm, '最終ログイン')),
+      role: rr && rr.on ? normRole_(rr.raw) : '一般', roleRaw: rr ? rr.raw : '', roleOn: rr ? rr.on : false, memo: rr ? rr.memo : '' });
+  }
+  Object.keys(roles).forEach(function (em) {
+    if (seen[em]) return; var rr = roles[em];
+    list.push({ email: em, name: '', state: '未登録', registered: '', lastLogin: '', role: rr.on ? normRole_(rr.raw) : '一般', roleRaw: rr.raw, roleOn: rr.on, memo: rr.memo });
+  });
+  return { status: "success", me: au.me.email, roles: ROLE_NAMES.slice().reverse(), accounts: list };
+}
+function accLog_(ss, who, target, op, before, after) {
+  var sh = ensureSheetWithHeaders(ss, ACC_LOG_SHEET, ['日時', '操作者', '対象', '操作', '変更前', '変更後']);
+  sh.appendRow([nowStr_(), who, target, op, "'" + before, "'" + after]);
+}
+function accSupers_(ss, roleRows) {
+  // 上位管理者として使える（権限が有効で、アカウントの状態が有効）人の数
+  var a = accSheet_(ss); var hm = getHeaderMap(a); var data = a.getDataRange().getValues(); var active = {};
+  for (var i = 1; i < data.length; i++) { var em = String(safeGet(data[i], hm, 'メールアドレス')).trim().toLowerCase(); if (em && String(safeGet(data[i], hm, '状態')) === '有効') active[em] = true; }
+  return Object.keys(roleRows).filter(function (em) { var r = roleRows[em]; return r.on && normRole_(r.raw) === '上位管理者' && active[em]; });
+}
+function accAdminUpdate_(ss, p) {
+  var au = accAdminAuth_(ss, p); if (au.error) return au.error;
+  var email = String(p.email || '').trim().toLowerCase();
+  if (!ACC_EMAIL_RE.test(email)) return { status: "error", message: "メールアドレスの形が正しくありません" };
+  var op = String(p.op || '');
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return { status: "error", code: "busy", message: "混み合っています。少し待ってからお試しください" };
+  try {
+    var who = au.me.email; var self = email === who;
+    var rr = accRoleRows_(ss); var cur = rr.rows[email];
+    var curRole = cur && cur.on ? normRole_(cur.raw) : '一般';
+    var supers = accSupers_(ss, rr.rows);
+    var lastSuper = supers.length <= 1 && supers.indexOf(email) !== -1;
+    var a = accFind_(ss, email);
+    var cache = CacheService.getScriptCache();
+    if (op === 'role') {
+      var role = String(p.role || '');
+      if (ROLE_NAMES.indexOf(role) === -1) return { status: "error", message: "権限の名前が正しくありません" };
+      if (role === curRole && cur && cur.on && cur.raw === role) return { status: "error", code: "no_change", message: "変更がありません" };
+      if (lastSuper && role !== '上位管理者') return { status: "error", code: "last_super", message: "上位管理者が1人だけなので、この人の権限は下げられません。先に別の人を上位管理者にしてください" };
+      if (cur) {
+        rr.sh.getRange(cur.row, rr.hm['権限'] + 1).setValue(role);
+        rr.sh.getRange(cur.row, rr.hm['有効'] + 1).setValue('◯');
+      } else {
+        rr.sh.appendRow(createRowData(rr.hm, { 'メールアドレス': email, '権限': role, '有効': '◯', 'メモ': "'" + nowStr_().slice(0, 10) + ' アプリで設定' }));
+      }
+      accLog_(ss, who, email, '権限の変更', (cur ? (cur.raw || '（空）') + (cur.on ? '' : '・無効') : '（なし）'), role);
+      return { status: "success" };
+    }
+    if (op === 'approve' || op === 'stop' || op === 'resume') {
+      if (!a.v) return { status: "error", message: "このメールアドレスの登録が見つかりません" };
+      var st = String(safeGet(a.v, a.hm, '状態'));
+      var next = op === 'stop' ? '停止' : '有効';
+      if (op === 'approve' && st !== '承認待ち' && st !== '確認待ち') return { status: "error", message: "承認待ちではありません（今の状態: " + st + "）" };
+      if (op === 'resume' && st !== '停止') return { status: "error", message: "停止中ではありません（今の状態: " + st + "）" };
+      if (op === 'stop') {
+        if (self) return { status: "error", message: "自分のアカウントは止められません" };
+        if (lastSuper) return { status: "error", code: "last_super", message: "最後の上位管理者は止められません" };
+        if (st === '停止') return { status: "error", code: "no_change", message: "すでに停止中です" };
+        // 止めたら今のログインも使えなくする
+        accSet_(a, 'トークン版', Number(safeGet(a.v, a.hm, 'トークン版') || 1) + 1);
+      }
+      accSet_(a, '状態', next);
+      if (op !== 'stop') { accSet_(a, '失敗回数', 0); accSet_(a, 'ロック解除', ''); }
+      cache.remove('accv_' + accId_(email));
+      accLog_(ss, who, email, { approve: '承認', stop: '停止', resume: '再開' }[op], st, next);
+      return { status: "success" };
+    }
+    if (op === 'delete') {
+      if (!a.v) return { status: "error", message: "このメールアドレスの登録が見つかりません" };
+      if (self) return { status: "error", message: "自分の登録は消せません" };
+      if (lastSuper) return { status: "error", code: "last_super", message: "最後の上位管理者の登録は消せません" };
+      var st2 = String(safeGet(a.v, a.hm, '状態'));
+      a.sh.deleteRow(a.row);
+      cache.remove('accv_' + accId_(email));
+      accLog_(ss, who, email, '登録の削除', st2, '（削除。権限の行は残す）');
+      return { status: "success" };
+    }
+    return { status: "error", message: "不明な操作です" };
   } finally { lock.releaseLock(); }
 }

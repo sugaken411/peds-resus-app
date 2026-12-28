@@ -82,6 +82,7 @@ a.lk{color:var(--ac)}
         <button class="btn" onclick="openNew()">＋ 行を追加</button>
         <button class="btn ghost" onclick="openHistory()">🕘 変更履歴</button>
         <a class="lk small" id="sheetLink" target="_blank" rel="noopener">シートで開く ↗</a>
+        <a class="lk small" id="accLink" href="accounts.html" style="display:none">👥 アカウント管理</a>
         <span class="note" id="count"></span>
       </div>
       <p class="note">ここで直した内容は、ポケット支援ツール・作戦盤を次に開いたときに反映されます。量・サイズに関わる項目（⚠）を変えるときは理由（根拠）が必要で、すべての変更が「マスタ変更履歴」シートに残ります。行は消さずに「無効」にできます。</p>
@@ -123,7 +124,7 @@ async function start(){
   if(!window.Auth||!Auth.enabled){gate('<p>アカウントの仕組みが使えないため、編集できません。</p>');return}
   if(!start.mounted){Auth.mount(document.getElementById('auth-slot'));start.mounted=1}
   await Auth.ready;if(seenUser===undefined)seenUser=Auth.user?Auth.user.email:'';
-  if(!Auth.user){gate('<h2>ログインしてください</h2><p class="note" style="margin:6px 0 10px">マスタを編集できるのは、「アカウント権限」シートで「管理者」か「編集可」になっているアカウントだけです。</p><button class="btn" onclick="Auth.open(\'マスタを編集するにはログインしてください\')">👤 ログイン</button>');return}
+  if(!Auth.user){gate('<h2>ログインしてください</h2><p class="note" style="margin:6px 0 10px">マスタを編集できるのは、権限が「管理者」か「上位管理者」のアカウントだけです。</p><button class="btn" onclick="Auth.open(\'マスタを編集するにはログインしてください\')">👤 ログイン</button>');return}
   await loadTable(want.t||'S');
 }
 let seenUser;
@@ -135,11 +136,12 @@ async function loadTable(id){
   try{r=await api({action:'master_fetch',t:id})}catch(e){gate('<p class="err">通信できませんでした。電波を確認して、もう一度開いてください。</p>');return}
   if(r.status!=='success'){
     if(r.code==='login_required'){if(window.Auth)Auth.gas.logout();return}
-    gate('<h2>編集できません</h2><p class="err">'+esc(r.message||'読み込めませんでした')+'</p>'+(r.email?'<p class="note">ログイン中: '+esc(r.email)+'</p>':''));return}
+    gate('<h2>編集できません</h2><p class="err">'+esc(r.message||'読み込めませんでした')+'</p>'+(r.email?'<p class="note">ログイン中: '+esc(r.email)+(r.role?'（権限: '+esc(r.role)+'）':'')+'</p>':''));return}
   document.getElementById('gate').style.display='none';document.getElementById('app').style.display='block';
   T={tables:r.tables,id:id,conf:r.conf,headers:r.headers,rows:r.rows,gid:r.gid,book:r.book,role:r.role};
   history.replaceState(null,'','?t='+encodeURIComponent(id));
   document.getElementById('tabs').innerHTML=T.tables.map(t=>`<button class="chip ${t.id===id?'on':''}" onclick="loadTable('${t.id}')">${esc(t.label)}</button>`).join('');
+  document.getElementById('accLink').style.display=r.role==='上位管理者'?'':'none';
   document.getElementById('sheetLink').href=`https://docs.google.com/spreadsheets/d/${T.book}/edit#gid=${T.gid}`;
   renderList();
   if(want.row){const rw=T.rows.find(x=>x.r===want.row);want.row=0;if(rw)openEdit(rw.r)}
