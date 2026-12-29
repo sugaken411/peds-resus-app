@@ -740,6 +740,8 @@ function buildBaxter(main){
     const bw = parseFloat(card.querySelector('#bw').value)||0;
     const tbsa = parseFloat(card.querySelector('#tbsa').value)||0;
     const total = 4*bw*tbsa;
+    if(tbsa>100||tbsa<0||bw>300){res.querySelector('.score').textContent='—';res.querySelector('.verdict').textContent='入力を確認';
+      detail.innerHTML='⚠️ %TBSAは0〜100で入力してください（体重も確認）。';return;}
     res.querySelector('.score').textContent = Math.round(total)+' mL';
     res.querySelector('.verdict').textContent = '受傷時刻からの24時間積算量';
     detail.innerHTML = `最初の8時間: <b>${Math.round(total/2)} mL</b>　残り16時間: <b>${Math.round(total/2)} mL</b>(受傷時刻を起点にカウント。輸液開始が遅れた場合は残り時間で調整)`;
@@ -900,6 +902,9 @@ function buildTidalVol(main){
     const sex = card.querySelector('#sex').value;
     const ht = parseFloat(card.querySelector('#ht').value)||0;
     const pbw = sex==='m' ? 50+0.91*(ht-152.4) : 45.5+0.91*(ht-152.4);
+    if(ht<130||ht>230){ // 予測体重の式は成人の身長でしか使えない（130cm未満は値が小さすぎ・マイナスになる）
+      res.querySelector('.score').textContent='—';res.querySelector('.verdict').textContent='身長を確認';
+      detail.innerHTML='⚠️ この式は成人の身長（目安130〜230cm）で使います。小児は年齢・実体重に応じて設定してください。';return;}
     res.querySelector('.score').textContent = Math.round(pbw*10)/10+' kg';
     res.querySelector('.verdict').textContent = '予測体重(Devine式)';
     detail.innerHTML = `一回換気量の目安: <b>${Math.round(pbw*6)}〜${Math.round(pbw*8)} mL</b> (6〜8 mL/kg × PBW)`;
