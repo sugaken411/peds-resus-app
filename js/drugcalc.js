@@ -22,7 +22,9 @@
   function singleConc(d) {
     var m = String(d.spec || '').match(/^\s*[0-9.]+\s*(.*)$/);
     var pu = m ? m[1].trim() : '';
-    var vol = d.concVol || 1;
+    // 製剤の液量が分からない（シートの製品容量が空）ときは1mLと仮定せず、液量を出さない
+    if (!(d.concVol > 0)) return null;
+    var vol = d.concVol;
     if (pu === '%') return { v: (d.concMg || 0) * 10, dim: 'mass', text: d.concMg + '%（' + fmt((d.concMg || 0) * 10, 3) + 'mg/mL）' };
     if (/^g$/i.test(pu)) return { v: (d.concMg || 0) / vol, dim: 'mass', text: fmt((d.concMg || 0) / vol, 3) + 'mg/mL' }; // GAS側でmg換算済み
     var h = head(pu); var b = toBase(d.concMg || 0, h);
@@ -37,7 +39,8 @@
     var capped = false;
     if (d.maxDose && d.maxDose < 9999 && dose > d.maxDose) { dose = d.maxDose; capped = true; }
     var du = head(u);
-    var doseUnit = u.replace(/\/kg.*$/, '').replace(/\/回$/, '');
+    // 「mg/kg/日」は1日量なので「mg/日」と出す（/kg と /回 だけ外す）
+    var doseUnit = u.replace(/\/kg/, '').replace(/\/回$/, '');
     var mL = null; var c = singleConc(d); var db = toBase(dose, du);
     if (db && db.dim === 'mL') mL = db.v;
     else if (db && c && c.dim === db.dim && c.v > 0) mL = db.v / c.v;

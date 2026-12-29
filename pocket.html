@@ -27,9 +27,9 @@ header{position:fixed;top:0;left:0;right:0;z-index:20;padding:calc(8px + var(--s
   backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-bottom:.5px solid var(--line)}
 .hdr{display:flex;align-items:center;gap:8px;max-width:1100px;margin:0 auto}
 .hdr h1{font-size:1rem;font-weight:700;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hdr a,.hdr button.small{font-size:.8rem;color:var(--accent);text-decoration:none;background:none;border:0;padding:6px}
+.hdr a,.hdr button.small{font-size:.8rem;color:var(--accent);text-decoration:none;background:none;border:0;padding:9px 8px;min-height:36px;display:inline-flex;align-items:center}
 .seg{display:inline-flex;background:#e3e3e8;border-radius:9px;padding:2px}
-.seg button{border:0;background:none;padding:5px 12px;border-radius:7px;font-size:.85rem;font-weight:600;color:var(--sub)}
+.seg button{border:0;background:none;padding:7px 14px;min-height:34px;border-radius:7px;font-size:.85rem;font-weight:600;color:var(--sub)}
 .seg button.on{background:#fff;color:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .ptbar{max-width:1100px;margin:6px auto 0;display:flex;gap:8px;align-items:center;background:var(--accent);color:#fff;border-radius:10px;padding:6px 10px;font-size:.85rem;cursor:pointer}
 .ptbar b{font-size:1.15rem}
@@ -47,7 +47,7 @@ input.num{width:6.2em;text-align:right;font-size:1.05rem}
 input.txt{flex:1;width:100%}
 .unit{font-size:.85rem;color:var(--sub)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 11px;font-size:.82rem}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 12px;font-size:.82rem;min-height:34px}
 .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .note{font-size:.75rem;color:var(--sub)}
 .warn{font-size:.78rem;color:var(--amber);background:var(--amber-soft);border-radius:8px;padding:6px 8px;margin-top:6px}
@@ -70,15 +70,15 @@ details.acc>summary .cnt{font-weight:400;font-size:.75rem;color:var(--sub)}
 .item .nm{font-weight:600;font-size:.9rem}
 .item .val{text-align:right;font-weight:700;color:var(--accent);font-size:1.05rem;white-space:nowrap}
 .item .val small{display:block;font-weight:400;font-size:.72rem;color:var(--sub)}
-.item .sub{grid-column:1/-1;font-size:.75rem;color:var(--sub)}
+.item .sub{grid-column:1/-1;font-size:.78rem;color:var(--sub)}
 .item .why{grid-column:1/-1;font-size:.75rem;color:#3a3a3c;background:#f6f6f8;border-radius:8px;padding:6px 8px;display:none}
 .item.open .why{display:block}
 .refs{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.refs a.ref{display:inline-block;padding:5px 9px;border-radius:8px;background:#fff;border:.5px solid #c7c7cc;color:#0a64c8;text-decoration:none;font-size:.78rem}
-.badge{display:inline-block;font-size:.65rem;border-radius:5px;padding:1px 5px;margin-left:4px;vertical-align:middle;font-weight:600}
+.badge{display:inline-block;font-size:.7rem;border-radius:5px;padding:1px 5px;margin-left:4px;vertical-align:middle;font-weight:600}
 .badge.no{background:var(--red-soft);color:var(--red)}
 .badge.warn{background:var(--amber-soft);color:var(--amber)}
 .badge.kind{background:#eee;color:#555}
-.item .fx{grid-column:1/-1;font-size:.7rem;color:var(--sub);font-variant-numeric:tabular-nums;line-height:1.5}
+.item .fx{grid-column:1/-1;font-size:.75rem;color:var(--sub);font-variant-numeric:tabular-nums;line-height:1.5}
 .item .fx .badge{margin-left:0;margin-right:4px}
 .badge.info{background:#e8f0fb;color:#0a64c8}
 .why .bn{display:block;margin-top:4px;color:#555}
@@ -97,11 +97,11 @@ table.steps td.hl{color:var(--accent);font-weight:700}
 .cpa summary{color:var(--red)}
 .empty{text-align:center;color:var(--sub);font-size:.85rem;padding:18px}
 /* お気に入り・メモ（端末保存） */
-.star{border:0;background:none;font-size:1.05rem;line-height:1;padding:2px 4px;margin-left:2px;color:#c7c7cc;vertical-align:middle;cursor:pointer}
+.star{border:0;background:none;font-size:1.05rem;line-height:1;padding:2px 4px;margin:-8px 0 -8px 2px;min-width:34px;min-height:34px;color:#c7c7cc;vertical-align:middle;cursor:pointer}
 .star.on{color:#e0a100}
 summary .star{margin-left:0}
 /* 印刷リスト */
-.pick{border:0;background:none;font-size:.95rem;line-height:1;padding:2px 4px;margin-left:0;vertical-align:middle;cursor:pointer;filter:grayscale(1);opacity:.35}
+.pick{border:0;background:none;font-size:.95rem;line-height:1;padding:2px 4px;margin:-8px 0;min-width:34px;min-height:34px;vertical-align:middle;cursor:pointer;filter:grayscale(1);opacity:.35}
 .pick.on{filter:none;opacity:1;background:#e8f0fb;border-radius:6px}
 #print-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(62px + var(--safe-bot));z-index:25;display:none;align-items:center;gap:8px;background:#1c1c1e;color:#fff;border-radius:22px;padding:7px 8px 7px 14px;font-size:.85rem;box-shadow:0 4px 14px rgba(0,0,0,.2);white-space:nowrap}
 #print-bar.on{display:flex}
@@ -182,9 +182,9 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
   <div class="grid2">
     <div class="card">
       <h2>⚖️ 体重<span class="hint">わかれば最優先</span></h2>
-      <div class="row"><input class="num" id="in-w" inputmode="decimal" placeholder="--" oninput="recalc()"><span class="unit">kg（実測・申告）</span></div>
+      <div class="row"><input class="num" id="in-w" aria-label="体重（kg）" inputmode="decimal" placeholder="--" oninput="recalc()"><span class="unit">kg（実測・申告）</span></div>
       <h2 style="margin-top:6px">📏 身長</h2>
-      <div class="row"><input class="num" id="in-h" inputmode="decimal" placeholder="--" oninput="recalc()"><span class="unit">cm</span></div>
+      <div class="row"><input class="num" id="in-h" aria-label="身長（cm）" inputmode="decimal" placeholder="--" oninput="recalc()"><span class="unit">cm</span></div>
       <div class="row"><label>性別</label><div class="chips" id="sex-chips">
         <button class="chip on" data-v="" onclick="pick('sex',this)">不明</button>
         <button class="chip" data-v="m" onclick="pick('sex',this)">男</button>
@@ -192,8 +192,8 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
     </div>
     <div class="card">
       <h2>🎂 年齢<span class="hint">どれか1つでOK</span></h2>
-      <div class="row"><label>年齢</label><input class="num" id="in-ay" inputmode="numeric" placeholder="歳" oninput="recalc()"><span class="unit">歳</span>
-        <input class="num" id="in-am" inputmode="numeric" placeholder="ヶ月" oninput="recalc()" style="width:4.5em"><span class="unit">ヶ月</span></div>
+      <div class="row"><label>年齢</label><input class="num" id="in-ay" aria-label="年齢（歳）" inputmode="numeric" placeholder="歳" oninput="recalc()"><span class="unit">歳</span>
+        <input class="num" id="in-am" aria-label="月齢（ヶ月）" inputmode="numeric" placeholder="ヶ月" oninput="recalc()" style="width:4.5em"><span class="unit">ヶ月</span></div>
       <div class="row"><label>生年月日</label><input class="txt" type="date" id="in-dob" onchange="recalc()" style="max-width:12em"></div>
       <div class="row" style="align-items:flex-start"><label>年代</label><div class="chips" id="era-chips"></div></div>
       <p class="note">年齢がはっきりしないときは「年代」を選ぶと、体重を幅で出して両端の量を表示します。</p>
@@ -220,7 +220,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
   <div class="card">
     <h2>🧮 見たいもの</h2>
     <div class="chips" id="sec-chips"></div>
-    <div class="row" style="margin:8px 0 0"><input class="txt" id="calc-filter" placeholder="この中で絞り込み（例: 痙攣、ボスミン、チューブ）" oninput="renderCalc()"></div>
+    <div class="row" style="margin:8px 0 0"><input class="txt" id="calc-filter" aria-label="計算の一覧を絞り込み" placeholder="この中で絞り込み（例: 痙攣、ボスミン、チューブ）" oninput="renderCalc()"></div>
   </div>
   <div id="res-area"></div>
 </section>
@@ -238,7 +238,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 <section class="page" id="pg-search">
   <div class="card">
     <h2>🔍 まとめて検索</h2>
-    <input class="txt" id="q" placeholder="薬剤・セット・物品・検査値・スコア・資料（例: ATP、髄膜炎、JTAS）" oninput="renderSearch()" autocomplete="off">
+    <input class="txt" id="q" aria-label="検索" placeholder="薬剤・セット・物品・検査値・スコア・資料（例: ATP、髄膜炎、JTAS）" oninput="renderSearch()" autocomplete="off">
     <div class="chips" style="margin-top:8px" id="kind-chips"></div>
   </div>
   <div id="search-area"></div>
@@ -249,7 +249,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
   <details class="acc" open><summary>🧮 スコア・計算ツール<span class="cnt" id="tool-cnt"></span></summary><div class="acc-body" id="tools-area"></div></details>
   <div class="card">
     <h2>📚 資料アーカイブ<span class="hint" id="lib-cnt"></span></h2>
-    <input class="txt" id="lib-q" placeholder="資料名・キーワード・概要で検索" oninput="renderLibDocs()" autocomplete="off">
+    <input class="txt" id="lib-q" aria-label="資料を検索" placeholder="資料名・キーワード・概要で検索" oninput="renderLibDocs()" autocomplete="off">
     <div class="chips" id="lib-large" style="margin-top:8px"></div>
     <details class="acc" id="lib-kw-acc" style="box-shadow:none;border:.5px solid var(--line);margin:8px 0 0"><summary>🏷 キーワードで絞り込む<span class="cnt" id="lib-kw-cnt"></span></summary><div class="acc-body" id="lib-kw"></div></details>
   </div>
@@ -464,6 +464,7 @@ function onMaster(res){
 }
 function applyMaster(r,at,cached){
   M.drugs=r.drugs||[];M.equipment=r.equipment||[];M.scenarios=r.scenarios||[];M.weightMaster=r.weightMaster||[];M.pewsMaster=r.pewsMaster||[];M.tests=r.tests||[];M.settings=r.settings||{};M.adult=r.adult||[];M.library=r.library||[];
+  M._at=at;M._cached=!!cached;
   const d=new Date(at);document.getElementById('sync-time').textContent=`（${cached?'保存データ':'同期'} ${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}${cached?'・最新を確認中…':''}）`;
   if(cached)hideLoader(); buildStatic(); recalc();
 }
@@ -514,11 +515,16 @@ function ageTextOf(m){const y=Math.floor(m/12),mm=m%12;return y>0?(mm?`${y}歳${
 function recalc(){
   const w=num('in-w'),h=num('in-h'),ay=num('in-ay'),am=num('in-am'),dob=document.getElementById('in-dob').value;
   let ageM=-1,ageText='',eraSpan=null;
-  if(dob){const b=new Date(dob),n=new Date();ageM=(n.getFullYear()-b.getFullYear())*12+n.getMonth()-b.getMonth();if(n.getDate()<b.getDate())ageM--;if(ageM<0)ageM=0;ageText=ageTextOf(ageM)+'（生年月日）'}
+  const bad=[];// 打ち間違い（桁違い・未来の日付など）の確認。量は出すが、上と計算画面に目立つ注意を出す
+  if(dob){const b=new Date(dob),n=new Date();ageM=(n.getFullYear()-b.getFullYear())*12+n.getMonth()-b.getMonth();if(n.getDate()<b.getDate())ageM--;
+    if(isNaN(ageM)||b>n){ageM=-1;bad.push('生年月日が今日より後になっています。年齢は使っていません')}else ageText=ageTextOf(ageM)+'（生年月日）'}
   else if(!isNaN(ay)||!isNaN(am)){ageM=(isNaN(ay)?0:ay)*12+(isNaN(am)?0:am);ageText=ageTextOf(ageM)}
   else if(S.era){const e=(S.mode==='adult'?ERAS_ADULT:ERAS_PEDS).find(x=>x[0]===S.era);if(e){eraSpan=[e[1],e[2]];ageText=e[0]}}
-  const r={mid:0,lo:0,hi:0,src:'',ageM:ageM,ageY:ageM>=0?Math.floor(ageM/12):(eraSpan?Math.floor((eraSpan[0]+eraSpan[1])/24):-1),ageText:ageText,ht:0,htSrc:'',notes:[]};
+  const r={eraSpan:eraSpan,mid:0,lo:0,hi:0,src:'',ageM:ageM,ageY:ageM>=0?Math.floor(ageM/12):(eraSpan?Math.floor((eraSpan[0]+eraSpan[1])/24):-1),ageText:ageText,ht:0,htSrc:'',notes:[]};
   const peds=S.mode==='peds';
+  if(!isNaN(w)&&w>0){const lo=peds?0.4:20,hi=peds?150:300;if(w<lo||w>hi)bad.push(`体重 ${fmt(w,2)} kg は${peds?'小児':'成人'}としては${w<lo?'小さすぎ':'大きすぎ'}ます。桁・小数点を確認してください`)}
+  if(!isNaN(h)&&h>0&&(h<30||h>230))bad.push(`身長 ${fmt(h,1)} cm は範囲外です。桁を確認してください`);
+  if((!isNaN(ay)&&(ay<0||ay>120))||(!isNaN(am)&&am<0))bad.push('年齢の入力を確認してください');
   if(!isNaN(w)&&w>0){r.mid=r.lo=r.hi=w;r.src='実測/申告体重'}
   else if(peds&&ageM>=0&&M.weightMaster.length){
     const row=wmRow(ageM);r.mid=midOf(row);r.lo=r.mid;r.hi=r.mid;r.src='年齢から推定（50%タイル）';
@@ -537,18 +543,20 @@ function recalc(){
   if(S.mode==='adult'&&!r.mid){r.mid=r.lo=r.hi=50;r.dflt=true;r.src='体重未入力のため50kgで計算';r.notes.push('実際の体重（推定でも可）がわかれば入力してください。入力した体重に置き換わります。')}
   if(!isNaN(h)&&h>0){r.ht=h;r.htSrc='実測'}else if(peds&&ageM>=0){r.ht=hMidOf(wmRow(ageM));r.htSrc='年齢から目安'}
   if(S.mode==='adult'&&r.ageY>=65)r.notes.push('65歳以上: 「高齢者は注意」の印がある薬は、少量から・ゆっくり投与するなど添付文書の注意があります（各項目に表示）。腎機能で減量する薬もあります。');
-  if(!isNaN(w)&&w>0&&peds&&ageM>=0&&M.weightMaster.length){const row=wmRow(ageM);if(w<lowOf(row)||w>highOf(row))r.notes.push(`⚠️ 入力体重は同年齢の3〜97%タイル（${fmt(lowOf(row),1)}〜${fmt(highOf(row),1)} kg）から外れています。`)}
-  W=r;
+  if(!isNaN(w)&&w>0&&peds&&ageM>=0&&M.weightMaster.length){const row=wmRow(ageM);if(w<lowOf(row)*0.7||w>highOf(row)*1.5)bad.push(`体重 ${fmt(w,1)} kg は ${ageTextOf(ageM)} の体格幅（${fmt(lowOf(row),1)}〜${fmt(highOf(row),1)} kg）から大きく外れています。体重か年齢の打ち間違いがないか確認してください`);else if(w<lowOf(row)||w>highOf(row))r.notes.push(`⚠️ 入力体重は同年齢の3〜97%タイル（${fmt(lowOf(row),1)}〜${fmt(highOf(row),1)} kg）から外れています。`)}
+  if(peds&&r.hi>=40)r.notes.push('体重40kg以上: mg/kgで出した量が成人量を超えることがあります。「上限の設定なし」の薬は成人量を超えないか確認してください（成人モードも参照）。');
+  r.stale=(M._cached&&M._at&&Date.now()-M._at>14*864e5)?`薬剤・物品のデータは${Math.floor((Date.now()-M._at)/864e5)}日前に保存したものです。通信できる所で開き直すと最新になります`:'';
+  r.bad=bad;W=r;const warns=[...bad,...(r.stale?[r.stale]:[])];
   // 表示
   const has=W.mid>0;const rng=has&&W.hi-W.lo>0.05;
   document.getElementById('bar-w').textContent=has?fmt(W.mid,1)+' kg'+(W.dflt?'（仮）':''):'--';
   document.getElementById('bar-rng').textContent=rng?`（${fmt(W.lo,1)}〜${fmt(W.hi,1)}）`:'';
   document.getElementById('bar-age').textContent=W.ageText?W.ageText.replace(/（.*?）/,''):'';
-  document.getElementById('bar-src').textContent=has?W.src:'基本情報を入力';
+  document.getElementById('bar-src').textContent=W.bad.length?'⚠️ 入力を確認':(has?W.src:'基本情報を入力');
   document.getElementById('sum-w').textContent=has?fmt(W.mid,1)+' kg'+(W.dflt?'（仮）':''):'--';
   document.getElementById('sum-rng').textContent=rng?`${fmt(W.lo,1)}〜${fmt(W.hi,1)}`:(has?'幅なし':'--');
   document.getElementById('sum-age').textContent=W.ageText?W.ageText.replace(/（.*?）/,''):'--';
-  document.getElementById('sum-note').innerHTML=[has?esc(W.src)+(W.ht?` ／ 身長 ${fmt(W.ht,1)} cm（${W.htSrc}）`:''):'',...W.notes.map(esc)].filter(Boolean).join('<br>');
+  document.getElementById('sum-note').innerHTML=(warns.length?`<div class="warn">${warns.map(x=>'⚠️ '+esc(x)).join('<br>')}</div>`:'')+[has?esc(W.src)+(W.ht?` ／ 身長 ${fmt(W.ht,1)} cm（${W.htSrc}）`:''):'',...W.notes.map(esc)].filter(Boolean).join('<br>');
   document.getElementById('sum-vitals').innerHTML=vitalsHtml(W.ageY)+(S.mode==='peds'?`<a class="toolrow" href="scores.html?tool=jtasPeds${W.ageM>=0?'&ageM='+W.ageM:(W.ageY>=0?'&ageM='+W.ageY*12:'')}">小児JTAS簡易目安（年齢を引き継いで開く）</a>`:'');
   saveState();renderAll();
 }
@@ -660,11 +668,25 @@ const PEDS_FLOWS={'抗痙攣薬':{title:'けいれん重積の流れ（小児）
     '第3段階（30〜60分以上）: 挿管・人工呼吸・脳波モニター下で、ミダゾラム持続 0.05〜0.4mg/kg/時、またはチオペンタール・チアミラールの静注と持続',
     '並行して: 原因検索（血液・血糖・電解質、頭部画像、感染、薬物）']}};
 function flowCard(f){return `<div class="item open flow-card"><div class="why" style="display:block;background:none;padding:0"><div class="ft">🧭 ${esc(f.title)}</div>${flowHtml(f.steps.join('\n'))}<div class="fsrc">出典: ${esc(f.src)} <a href="${esc(f.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">🔗資料</a></div></div></div>`}
+// 年齢で量が決まる薬（ブコラムなど）。備考の「1歳以上5歳未満:5mg」の形を読んで、入力した年齢の量を出す
+function ageBands(d){if(d.stdDose>0||!/\/回/.test(String(d.unit||'')))return [];const out=[];
+  String(d.note||'').split(/[,、，]/).forEach(p=>{const m=p.match(/^\s*(.*?)[:：]\s*([\d.]+)\s*mg/);if(!m)return;const L=m[1];const a=L.match(/(\d+)歳以上/),b=L.match(/(\d+)歳未満/);
+    if(!a&&!b)return;out.push({label:L.trim(),lo:a?+a[1]*12:(/週以上/.test(L)?3:0),hi:b?+b[1]*12:9999,dose:+m[2]})});return out.length>=2?out:[]}
+function ageBandItem(d,bands){
+  const ages=W.ageM>=0?[W.ageM]:(W.eraSpan?[W.eraSpan[0],W.eraSpan[1]]:[]);const c=DrugCalc.singleConc(d);
+  const hit=ages.map(m=>bands.find(b=>m>=b.lo&&m<b.hi));let val,sub;
+  if(!ages.length){val='<small>年齢を入力（年齢で決まる量）</small>';sub=''}
+  else if(hit.some(h=>!h)){val='<small>対象年齢外</small>';sub='<span class="danger">添付文書の年齢区分に入りません</span>'}
+  else{const u=[...new Set(hit)];const ml=b=>c&&c.dim==='mass'&&c.v>0?` = ${fmt(b.dose/c.v,2)} mL`:'';
+    val=u.map(b=>`${fmt(b.dose,2)} mg`).join('〜')+`<small>${esc(u.map(b=>b.label).join(' / '))}</small>`;sub=u.map(b=>`${fmt(b.dose,2)} mg${ml(b)}`).join('、')+(W.ageM>=0?'':'（年代の両端）')}
+  return {val,sub}}
 function drugItem(d){
   if(d.type==='持続薬')return contItem(d);
-  const c=calcSingle(d,W.mid);let val='';let sub=[];
-  if(c){val=c.mL!=null?rangeVal(w=>{const z=calcSingle(d,w);return z&&z.mL},'mL',mlDp(c.mL)):rangeVal(w=>{const z=calcSingle(d,w);return z&&z.dose},c.doseUnit,2);
-    sub.push(`${fmt(c.dose,3)} ${esc(c.doseUnit)}${c.capped?' <span class="danger">（上限）</span>':''}${c.mL!=null&&c.mL<0.1?' <span class="danger">微量：希釈して使用</span>':''}`);if(c.conc)sub.push(esc(c.conc));}
+  const c=calcSingle(d,W.mid);let val='';let sub=[];const ab=c?[]:ageBands(d);
+  if(ab.length){const r=ageBandItem(d,ab);val=r.val;if(r.sub)sub.push(r.sub)}
+  else if(c){val=c.mL!=null?rangeVal(w=>{const z=calcSingle(d,w);return z&&z.mL},'mL',mlDp(c.mL)):rangeVal(w=>{const z=calcSingle(d,w);return z&&z.dose},c.doseUnit,2);
+    sub.push(`${fmt(c.dose,3)} ${esc(c.doseUnit)}${c.capped?' <span class="danger">（上限）</span>':''}${c.mL!=null&&c.mL<0.1?' <span class="danger">微量：希釈して使用</span>':''}`);if(c.conc)sub.push(esc(c.conc));
+    if(S.mode==='peds'&&c.perKg&&!(d.maxDose<9999)&&W.hi>=40)sub.push('<span class="danger">40kg以上・上限なし: 成人量を超えないか確認</span>');}
   else val=`<small>${W.mid>0?'個別に確認':'体重を入力'}</small>`;
   sub.push(esc(d.comp||''));
   const fx=(c?singleFormula(d,c,W.mid):'');const bb=basisBadges(d.basis)+oldBadge(d);
@@ -749,8 +771,10 @@ function adultCalc(q){
 function docItem(a){return `<div class="item open"><div class="nm">📄 ${esc(a.btnName)}</div><div class="val"></div><div class="why">${flowHtml(a.note)}${refsHtml(a,true)}</div></div>`}
 function renderCalc(){
   const area=document.getElementById('res-area');const q=document.getElementById('calc-filter').value.trim();
-  if(S.mode==='adult'){area.innerHTML=(S.sections.includes('fav')&&M.adult.length?favSectionHtml(q):'')+adultCalc(q);return}
-  let html='';
+  const wl=[...(W.bad||[]),...(W.stale?[W.stale]:[])];
+  const warnTop=wl.length?`<div class="card warn" style="margin-top:0" onclick="go('input')">${wl.map(x=>'⚠️ '+esc(x)).join('<br>')}${W.bad&&W.bad.length?'<br><b>基本情報で直す ›</b>':''}</div>`:'';
+  if(S.mode==='adult'){area.innerHTML=warnTop+(S.sections.includes('fav')&&M.adult.length?favSectionHtml(q):'')+adultCalc(q);return}
+  let html=warnTop;
   if(S.sections.includes('cpa')&&!q)html+=`<details class="acc cpa" open><summary>🚨 CPA セーフティネット</summary><div class="acc-body">${cpaHtml()}</div></details>`;
   if(S.sections.includes('fav')&&M.drugs.length)html+=favSectionHtml(q);
   const byCat=(list)=>{const g={};list.forEach(d=>{(g[d.category||'その他']=g[d.category||'その他']||[]).push(d)});return g};
