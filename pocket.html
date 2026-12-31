@@ -792,7 +792,7 @@ function eqPool(){return S.mode==='adult'?M.adult.filter(a=>a.kind==='物品'):M
 function findItem(name){const n=String(name).trim();return pool().find(d=>d.btnName===n||d.name===n)||null}
 function setBody(s){
   return s.items.map(it=>{const d=findItem(it);if(d)return drugItem(d);const eq=eqPool().filter(e=>e.btnName===it||e.name===it);if(eq.length)return equipItem({name:it,category:eq[0].category,rows:eq})||`<div class="item"><div class="nm">${esc(it)}</div><div class="val"><small>この体重の該当サイズなし</small></div></div>`;
-    return `<div class="item"><div class="nm">${esc(it)}</div><div class="val"><small>マスタ未登録</small></div></div>`}).join('');
+    return `<div class="item"><div class="nm">${esc(it)}</div><div class="val"><small>マスタ未登録</small></div><div class="sub">セットの項目名が薬剤・物品の表示名と一致していません（シートの名前を確認）</div></div>`}).join('');
 }
 function renderSets(){
   const area=document.getElementById('sets-area');
