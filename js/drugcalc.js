@@ -20,7 +20,7 @@
   }
   // 単発薬: 製剤1mLあたりの量（質量はmg）
   function singleConc(d) {
-    var m = String(d.spec || '').match(/^\s*[0-9.]+\s*(.*)$/);
+    var m = String(d.spec || '').replace(/％/g, '%').replace(/[０-９．]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).match(/^\s*[0-9.]+\s*(.*)$/);
     var pu = m ? m[1].trim() : '';
     // 製剤の液量が分からない（シートの製品容量が空）ときは1mLと仮定せず、液量を出さない
     if (!(d.concVol > 0)) return null;

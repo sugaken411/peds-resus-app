@@ -684,7 +684,7 @@ function buildBurn(main){
     infant: {label:'幼児(5の法則)', regions:[
       ['頭部',20],['右上肢',10],['左上肢',10],['体幹前面',20],['体幹後面',20],['右下肢',10],['左下肢',10]]},
     child: {label:'小児(5の法則)', regions:[
-      ['頭部',15],['右上肢',10],['左上肢',10],['体幹前面',20],['体幹後面',20],['右下肢',15],['左下肢',15]]},
+      ['頭部',15],['右上肢',10],['左上肢',10],['体幹前面',20],['体幹後面',15],['右下肢',15],['左下肢',15]]},
   };
   let mode = 'adult';
   const toggle = document.createElement('div'); toggle.className='mode-toggle';
@@ -703,22 +703,28 @@ function buildBurn(main){
     holder.innerHTML='';
     toggle.querySelectorAll('.mode-btn').forEach(b=>b.classList.toggle('active', b.dataset.k===mode));
     const items = modes[mode].regions.map(([label,value])=>({label:`${label} (${value}%)`, value}));
+    // 部位の一部だけの熱傷や散らばった熱傷は、部位を丸ごと入れずに手掌法（患者の手のひら＝約1%）で足す
+    const palm = document.createElement('div'); palm.className='card';
+    palm.innerHTML = `<div class="field"><label class="flabel">手掌法で足す（患者の手のひら＝約1%、何枚分か）</label><div class="fhint">部位の一部だけの熱傷や散らばった熱傷は、上の部位にチェックせず、ここに手のひら何枚分かを入れます。I度（発赤のみ）は数えません。</div><input type="number" id="palm" value="0" min="0" step="0.5"></div>`;
     const update = ()=>{
-      const total = card.getChecked().reduce((sum,c,i)=> sum + (c?items[i].value:0), 0);
+      const pv = Math.max(0, parseFloat(palm.querySelector('#palm').value)||0);
+      const total = card.getChecked().reduce((sum,c,i)=> sum + (c?items[i].value:0), 0) + pv;
       res.className = 'result level-warn';
-      res.querySelector('.score').textContent = total+'%';
-      res.querySelector('.verdict').textContent = 'Baxterの公式の熱傷面積%として利用可';
+      res.querySelector('.score').textContent = (Math.round(Math.min(total,100)*10)/10)+'%';
+      res.querySelector('.verdict').textContent = total>100 ? '⚠️ 合計が100%を超えています。重複して数えていないか確認' : 'II度・III度の面積としてBaxterの公式に使えます（I度は含めない）';
     };
     const card = checklistCard(items, update);
     holder.appendChild(card);
+    holder.appendChild(palm);
+    palm.querySelector('#palm').addEventListener('input', update);
     update();
   }
   toggle.querySelectorAll('.mode-btn').forEach(b=>b.addEventListener('click', ()=>{ mode=b.dataset.k; renderMode(); }));
   renderMode();
   main.appendChild(sourceBox([
-    '一般社団法人日本熱傷学会 熱傷診療ガイドライン改訂第3版.',
+    '一般社団法人日本熱傷学会 熱傷診療ガイドライン改訂第3版（熱傷面積の算定）。小児はLund & Browderの表が最も正確で、5の法則は手早い目安。5の法則は頭部が幼児20%・小児15%（成人5%）で、どの年齢も合計100%。',
     'Rule of Nines. In: StatPearls [Internet]. 2023. PMID: 30020659.',
-    '手掌法(手首〜指の患者手掌部)は1%として局所評価に併用。',
+    '手掌法(指まで含めた患者の手のひら)は約1%として、狭い熱傷・散らばった熱傷に使う。面積はII度・III度で数え、I度は含めない。',
   ]));
 }
 
@@ -1421,7 +1427,7 @@ function buildPedsVitals(main){
   buildStaticTable(main, '小児のバイタルサイン正常範囲', '年齢帯別の目安値(PALSベース)', 'peds',
     ['年齢帯','心拍数(覚醒時)','呼吸数','収縮期血圧'],
     [
-      ['乳児(1か月〜1歳)','100〜190/分','30〜53/分','70〜104mmHg'],
+      ['乳児(1か月〜1歳)','100〜180/分','30〜53/分','72〜104mmHg'],
       ['幼児(1〜2歳)','98〜140/分','22〜37/分','86〜106mmHg'],
       ['就学前(3〜5歳)','80〜120/分','20〜28/分','89〜112mmHg'],
       ['学童(6〜11歳)','75〜118/分','18〜25/分','97〜115mmHg'],
@@ -1595,7 +1601,7 @@ function buildWellsPE(main){
 function buildGeneva(main){
   main.appendChild(head('簡易版改訂Genevaスコア', '肺血栓塞栓症の臨床的可能性評価(客観所見ベース)', 'heli'));
   const items = [
-    {label:'年齢65歳以上', value:1},
+    {label:'年齢65歳を超える', value:1},
     {label:'DVT/PEの既往', value:1},
     {label:'1か月以内の手術または骨折', value:1},
     {label:'活動性の悪性腫瘍', value:1},
@@ -1613,12 +1619,13 @@ function buildGeneva(main){
   function update(){
     const total = card.getChecked().reduce((s,c,i)=>s+(c?items[i].value:0),0) + hrCard.getValues()[0];
     let verdict, level;
-    if(total<=3){verdict='低リスク';level='good';}
-    else if(total<=5){verdict='中リスク';level='warn';}
+    // 簡易版改訂Geneva（Klok 2008）: 3段階は 0〜1 低・2〜4 中・5以上 高。2段階では 2以下「PEの可能性が低い」、3以上「高い」
+    if(total<=1){verdict='低リスク';level='good';}
+    else if(total<=4){verdict='中リスク';level='warn';}
     else {verdict='高リスク';level='bad';}
     res.className='result '+levelClass(level);
     res.querySelector('.score').textContent = total;
-    res.querySelector('.verdict').textContent = verdict;
+    res.querySelector('.verdict').textContent = verdict+(total<=2?'（2段階ではPEの可能性が低い）':'（2段階ではPEの可能性が高い）');
   }
   update();
   main.appendChild(sourceBox(['Klok FA, et al. Simplification of the revised Geneva score for assessing clinical probability of pulmonary embolism. Arch Intern Med. 2008;168(19):2131-2136.']));
