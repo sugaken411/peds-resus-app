@@ -3,6 +3,11 @@
 </head><body>
 
 <title>救急スコアツール集</title>
+<link rel="manifest" href="manifest-pocket.webmanifest">
+<link rel="apple-touch-icon" href="icons/pocket-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/pocket-192.png">
+<meta name="apple-mobile-web-app-title" content="ポケット">
+<script src="js/solo.js"></script>
 <style>
 :root{
   --bg:#f5f6f3;
@@ -198,7 +203,7 @@ select,input[type=number]{font-size:max(16px,1rem)}
 <div class="app">
   <nav class="side">
     <div class="brand">
-      <a href="pocket.html" onclick="return goBackPrev(event)" style="display:inline-block;margin-bottom:6px;font-size:13px;color:#1f3f66;text-decoration:none;font-weight:600;">‹ 戻る</a> <a href="index.html" style="display:inline-block;margin:0 0 6px 12px;font-size:13px;color:#1f3f66;text-decoration:none;">🏠 トップ</a>
+      <a href="pocket.html" onclick="return goBackPrev(event)" style="display:inline-block;margin-bottom:6px;font-size:13px;color:#1f3f66;text-decoration:none;font-weight:600;">‹ 戻る</a> <a href="index.html" data-home data-home-label="🏠 ホーム" style="display:inline-block;margin:0 0 6px 12px;font-size:13px;color:#1f3f66;text-decoration:none;">🏠 トップ</a>
       <span class="eyebrow">v1.0 &middot; 選択式計算</span>
       <h1>救急スコアツール集</h1>
       <p>選択式の入力で自動計算。一次文献・学会ガイドライン準拠。</p>
@@ -2332,7 +2337,7 @@ renderMain();
 function goBackPrev(e){
   try{ if(document.referrer && new URL(document.referrer).origin===location.origin && history.length>1){ if(e) e.preventDefault(); history.back(); return false; } }catch(_){}
   if(e) e.preventDefault();
-  location.href = new URLSearchParams(location.search).get('tool') ? 'pocket.html' : 'index.html';
+  location.href = (window.POCKET_SOLO || new URLSearchParams(location.search).get('tool')) ? 'pocket.html' : 'index.html';
   return false;
 }
 </script>

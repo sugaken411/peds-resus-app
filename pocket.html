@@ -7,6 +7,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#f2f2f7">
 <title>ポケット支援ツール</title>
+<link rel="manifest" href="manifest-pocket.webmanifest">
+<link rel="apple-touch-icon" href="icons/pocket-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/pocket-192.png">
+<meta name="apple-mobile-web-app-title" content="ポケット">
+<script src="js/solo.js"></script>
 <style>
 :root{
   --bg:#f2f2f7; --card:#fff; --ink:#1c1c1e; --sub:#6e6e73; --line:rgba(60,60,67,.14);
@@ -160,7 +165,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 
 <header>
   <div class="hdr">
-    <a href="index.html" aria-label="トップへ">‹ トップ</a>
+    <a href="index.html" aria-label="トップへ" data-home data-home-label="🏠 ホーム">‹ トップ</a>
     <h1>ポケット支援ツール</h1>
     <div class="seg" id="mode-seg">
       <button data-mode="peds" class="on" onclick="setMode('peds')">小児</button>
