@@ -1,10 +1,10 @@
-// バージョン: V6.67 (マスタの量・サイズの変更に「別の管理者の確認」。最近の変更を配信し、ポケットに印を出す)
+// バージョン: V6.68 (シートを直接編集した分も変更履歴に残す。項目ごとに意見・根拠を投稿できる)
 // ※このファイルはリポジトリ管理用のミラーです。実際の反映には
 //   script.google.com のプロジェクトに貼り付けて「新しいデプロイ」または
 //   既存デプロイの「新バージョン」として公開する必要があります。
 
 // 画面（ポケットの資料タブ）に「データ処理の版」として出す。このファイルの先頭のバージョンと同じにする
-var GAS_VERSION = 'V6.67';
+var GAS_VERSION = 'V6.68';
 
 function sendAdminEmail(subject, body) {
   try {
@@ -680,6 +680,9 @@ function doPost(e) {
     if (parsedPayload.action === "master_save") return jsonOut_(masterSave_(ss, parsedPayload));
     if (parsedPayload.action === "master_history") return jsonOut_(masterHistory_(ss, parsedPayload));
     if (parsedPayload.action === "master_confirm") return jsonOut_(masterConfirm_(ss, parsedPayload));
+    if (parsedPayload.action === "item_post") return jsonOut_(itemPost_(ss, parsedPayload));
+    if (parsedPayload.action === "post_list") return jsonOut_(postList_(ss, parsedPayload));
+    if (parsedPayload.action === "post_update") return jsonOut_(postUpdate_(ss, parsedPayload));
 
     // 8. ポータル情報取得（お知らせ・マニュアル・未完了アラート）
     if (parsedPayload.action === "fetch_portal_data") {
@@ -841,6 +844,7 @@ function getAdultData() {
         note: String(safeGet(r, hm, '備考')).trim(), source: String(safeGet(r, hm, '出典')).trim(), refs: readDrugRefs(r, hm), row: i + 1, approved: flags.approved, stocked: flags.stocked
       });
       mTagChg_(out[out.length - 1], 'A', r, hm);
+              mTagPosts_(out[out.length - 1], 'A');
     }
   } catch (e) { /* 成人データが読めなくても小児の動作は止めない */ }
   return out;
@@ -956,6 +960,7 @@ function getMasterData() {
           var flagsSingle = readStockFlags(r, hm);
           data.drugs.push({ type: "単発薬", category: String(safeGet(r, hm, '区分')), btnName: String(safeGet(r, hm, '表示名') || safeGet(r, hm, '商品名(代表)')).trim(), name: String(safeGet(r, hm, '商品名(代表)')).trim(), spec: safeGet(r, hm, '製品用量') + safeGet(r, hm, '製品単位'), comp: String(safeGet(r, hm, '組成・希釈方法')).trim(), stdDose: parseFloat(safeGet(r, hm, '標準投与量')) || 0, unit: String(safeGet(r, hm, '投与量単位')), concMg: productDose, concVol: parseFloat(safeGet(r, hm, '製品容量(mL)')) || 1, maxDose: parseFloat(safeGet(r, hm, '最大投与量(上限)')) || 9999, note: String(safeGet(r, hm, '備考')), basis: String(safeGet(r, hm, '用量の根拠区分')).trim(), basisNote: String(safeGet(r, hm, '根拠/出典')).trim(), refs: readDrugRefs(r, hm), row: i + 1, approved: flagsSingle.approved, stocked: flagsSingle.stocked });
           mTagChg_(data.drugs[data.drugs.length - 1], 'S', r, hm);
+          mTagPosts_(data.drugs[data.drugs.length - 1], 'S');
         }
       }
     }
@@ -972,6 +977,7 @@ function getMasterData() {
           var flagsCont = readStockFlags(r, hmC);
           data.drugs.push({ type: "持続薬", category: String(safeGet(r, hmC, '区分')), btnName: String(safeGet(r, hmC, '表示名') || safeGet(r, hmC, '商品名(代表)')).trim(), name: String(safeGet(r, hmC, '商品名(代表)')).trim(), comp: String(safeGet(r, hmC, '組成・希釈（表示用）')).trim(), stdDose: 0, unit: String(safeGet(r, hmC, '処方単位') || 'γ'), concMg: productDoseC, concVol: parseFloat(safeGet(r, hmC, '総液量')) || 1, maxDose: 9999, note: String(safeGet(r, hmC, '備考')), basis: String(safeGet(r, hmC, '用量の根拠区分')).trim(), basisNote: String(safeGet(r, hmC, '根拠/出典')).trim(), steps: steps, refs: readDrugRefs(r, hmC), row: i + 1, approved: flagsCont.approved, stocked: flagsCont.stocked });
           mTagChg_(data.drugs[data.drugs.length - 1], 'C', r, hmC);
+          mTagPosts_(data.drugs[data.drugs.length - 1], 'C');
         }
       }
     }
@@ -991,6 +997,7 @@ function getMasterData() {
           var flagsEq = readStockFlags(r, hmE);
           data.equipment.push({ category: String(safeGet(r, hmE, '区分(ABCDE)')), name: String(safeGet(r, hmE, '大項目')).trim(), size: String(safeGet(r, hmE, 'サイズ・規格')) + (safeGet(r, hmE, '単位') ? ' ' + safeGet(r, hmE, '単位') : ''), minW: parseFloat(safeGet(r, hmE, '対象体重_下限(kg)')) || 0, maxW: parseFloat(safeGet(r, hmE, '対象体重_上限(kg)')) || 9999, minH: parseFloat(safeGet(r, hmE, '対象身長_下限(cm)')) || 0, maxH: parseFloat(safeGet(r, hmE, '対象身長_上限(cm)')) || 9999, minAge: parseFloat(safeGet(r, hmE, '対象年齢_下限(歳)')) || 0, maxAge: parseFloat(safeGet(r, hmE, '対象年齢_上限(歳)')) || 999, note: String(safeGet(r, hmE, '備考')), basis: String(safeGet(r, hmE, 'サイズの根拠区分')).trim(), basisNote: String(safeGet(r, hmE, '根拠/出典')).trim(), refs: readDrugRefs(r, hmE), row: i + 1, approved: flagsEq.approved, stocked: flagsEq.stocked });
           mTagChg_(data.equipment[data.equipment.length - 1], 'E', r, hmE);
+          mTagPosts_(data.equipment[data.equipment.length - 1], 'E');
         }
       }
     }
@@ -1017,6 +1024,7 @@ function getMasterData() {
           var items = []; if (firstItemCol !== -1) { for (var j = firstItemCol; j < r.length; j++) { var hj = String(headerRowSet[j] == null ? '' : headerRowSet[j]).trim(); if (hj !== '' && hj !== '含まれる項目名') continue; if (r[j]) items.push(String(r[j]).trim()); } }
           data.scenarios.push({ name: String(r[hmS['セット名']]).trim(), type: String(safeGet(r, hmS, '区分')), items: items });
           mTagChg_(data.scenarios[data.scenarios.length - 1], 'SET', r, hmS);
+          mTagPosts_(data.scenarios[data.scenarios.length - 1], 'SET');
         }
       }
     }
@@ -1086,6 +1094,7 @@ function getMasterData() {
     status: "success",
     gasVersion: GAS_VERSION,
     recentChanges: mRecent_().list,
+    postsOpen: mPosts_().openTotal,
     masters: { staffList: data.staff, keywordList: data.keywords, hospitalList: data.hospitals, emsList: data.emsList },
     drugs: data.drugs,
     equipment: data.equipment,
@@ -2091,6 +2100,163 @@ function masterSave_(ss, p) {
   } finally { lock.releaseLock(); }
 }
 
+
+// ===================== シートを直接編集した分も「マスタ変更履歴」に残す =====================
+// シンプルトリガー（このスプレッドシートを人が編集したときに自動で動く）。アプリからの保存（スクリプトの書き込み）では動かない。
+// 成人データは別のスプレッドシートなので対象外。編集者のメールは Google が渡したときだけ入る（多くは空）。
+function onEdit(e) {
+  try {
+    if (!e || !e.range) return;
+    var sh = e.range.getSheet(), sheetName = sh.getName(), t = '';
+    Object.keys(MASTER_TABLES).forEach(function (k) { if (!MASTER_TABLES[k].book && MASTER_TABLES[k].sheet === sheetName) t = k; });
+    if (!t) return;
+    var conf = MASTER_TABLES[t];
+    var r0 = e.range.getRow(), c0 = e.range.getColumn(), nr = e.range.getNumRows(), nc = e.range.getNumColumns();
+    var lastCol = Math.max(sh.getLastColumn(), c0 + nc - 1);
+    var headers = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h == null ? '' : h).trim(); });
+    var vals = e.range.getValues();
+    var one = nr === 1 && nc === 1;
+    var who = ''; try { who = e.user && e.user.getEmail ? e.user.getEmail() : ''; } catch (x) { }
+    who = who || '（シートで直接・編集者不明）';
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var hist = ensureSheetWithHeaders(ss, MASTER_HIST_SHEET, MASTER_HIST_HEADERS); var hm = mHistCols_(hist); var stamp = nowStr_();
+    var isSafety = function (name) { return mIn_(name, conf.safety, conf.safetyRe) || name === MASTER_OFF_COL; };
+    var lines = [];
+    if (nr * nc > 300) {
+      lines.push(createRowData(hm, { '日時': stamp, '編集者': who, '表': conf.label, 'シート': sheetName, '行': r0, '操作': 'シートで修正', '名前': "'" + nr + '行×' + nc + '列をまとめて変更', '項目': "'" + (headers[c0 - 1] || '') + '〜', '変更前': '', '変更後': '', '理由': '', '要確認': '◯' }));
+    } else {
+      for (var i = 0; i < nr; i++) {
+        var row = r0 + i;
+        var rowVals = row === 1 ? null : sh.getRange(row, 1, 1, lastCol).getValues()[0];
+        var key = row === 1 ? '（見出し）' : (conf.key || []).map(function (k) { var ci = headers.indexOf(k); return ci === -1 ? '' : mNorm_(rowVals[ci]).trim(); }).filter(String).join(' ');
+        for (var j = 0; j < nc; j++) {
+          var col = c0 + j, h = headers[col - 1] || '';
+          var after = mNorm_(vals[i][j]);
+          var before = one ? (e.oldValue == null ? '' : String(e.oldValue)) : '（複数セルの変更のため不明）';
+          if (one && before === after) continue;
+          var need = row === 1 || isSafety(h);
+          lines.push(createRowData(hm, { '日時': stamp, '編集者': who, '表': conf.label, 'シート': sheetName, '行': row, '操作': row === 1 ? 'シートで見出しを変更' : 'シートで修正',
+            '名前': "'" + (key || '（名前なし）'), '項目': "'" + (row === 1 ? (before || '列' + col) : h), '変更前': before === '' ? '' : "'" + before.slice(0, 3000), '変更後': after === '' ? '' : "'" + after.slice(0, 3000), '理由': '', '要確認': need ? '◯' : '' }));
+        }
+      }
+    }
+    if (lines.length) hist.getRange(hist.getLastRow() + 1, 1, lines.length, lines[0].length).setValues(lines);
+  } catch (err) { /* 記録に失敗しても編集は止めない */ }
+}
+
+// ===================== 項目ごとの意見・根拠の投稿 =====================
+// ポケットの薬剤・物品・セットを開くと「意見・根拠を送る」。ログインした人だけ送れる（誰が送ったかはシートに残る）。
+// 「マスタへの意見」シートに1行。管理者が master.html で 公開・採用・不採用・非表示 を決めるまで、ポケットには件数だけ出す
+// （内容は公開・採用にしたものだけ。投稿者は出さない）。患者情報を書かない注意を画面に出す。
+var POST_SHEET = 'マスタへの意見';
+var POST_HEADERS = ['日時', '投稿者', '所属', '職種', '表', '名前', '種類', '内容', '出典URL', '状態', '管理者メモ', '対応者', '対応日時'];
+var POST_KINDS = ['意見', '根拠・文献', 'ガイドライン', '誤りの指摘', '質問'];
+var POST_STATES = ['確認中', '公開', '採用', '不採用', '非表示'];
+var POST_TABLES = ['S', 'C', 'E', 'SET', 'A'];
+var MPOSTS_CACHE_ = null;
+function mPosts_() {
+  if (MPOSTS_CACHE_) return MPOSTS_CACHE_;
+  var out = { byKey: {}, openTotal: 0 };
+  try {
+    var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(POST_SHEET);
+    if (sh && sh.getLastRow() >= 2) {
+      var hm = getHeaderMap(sh), n = Math.min(sh.getLastRow() - 1, 3000);
+      var vals = sh.getRange(sh.getLastRow() - n + 1, 1, n, sh.getLastColumn()).getValues();
+      for (var i = vals.length - 1; i >= 0; i--) {
+        var r = vals[i], st = mNorm_(safeGet(r, hm, '状態')).trim() || '確認中';
+        if (st === '不採用' || st === '非表示') continue;
+        var k = mNorm_(safeGet(r, hm, '表')) + '|' + mNorm_(safeGet(r, hm, '名前'));
+        var b = out.byKey[k] = out.byKey[k] || { open: 0, items: [] };
+        if (st === '確認中') { b.open++; out.openTotal++; continue; }
+        if (b.items.length < 5) {
+          var dt = safeGet(r, hm, '日時');
+          b.items.push({ kind: mNorm_(safeGet(r, hm, '種類')), text: mNorm_(safeGet(r, hm, '内容')).slice(0, 1000), url: mNorm_(safeGet(r, hm, '出典URL')).slice(0, 500),
+            status: st, memo: mNorm_(safeGet(r, hm, '管理者メモ')).slice(0, 500), date: dt instanceof Date ? Utilities.formatDate(dt, 'Asia/Tokyo', 'yyyy/MM/dd') : mNorm_(dt).slice(0, 10) });
+        }
+      }
+    }
+  } catch (e) { }
+  MPOSTS_CACHE_ = out; return out;
+}
+// 表ID と表示名（薬剤=表示名か商品名、物品=大項目、セット=セット名、成人=表示名）で照合
+function mTagPosts_(obj, t) {
+  try {
+    if (!obj) return;
+    var nm = t === 'E' ? obj.name : (t === 'SET' ? obj.name : (obj.btnName || obj.name));
+    var b = mPosts_().byKey[t + '|' + nm]; if (b) obj.posts = b;
+  } catch (e) { }
+}
+function postCell_(s) { s = String(s == null ? '' : s); return s === '' ? '' : "'" + s; }
+function itemPost_(ss, p) {
+  if (!authEnabled_()) return { status: "error", code: "auth_disabled", message: "アカウントの仕組みが止まっています" };
+  var acc = verifyAccount_(p.idToken);
+  if (!acc) return { status: "error", code: "login_required", message: "意見・根拠を送るにはログインが必要です" };
+  if (!acc.emailVerified) return { status: "error", code: "email_unverified", message: "メールアドレスの確認が済んでいません" };
+  var t = String(p.t || ''), name = mClean_(p.name).slice(0, 200), kind = String(p.kind || ''), text = mClean_(p.text), url = mClean_(p.url);
+  if (POST_TABLES.indexOf(t) === -1 || !name) return { status: "error", message: "どの項目への投稿か分かりません" };
+  if (POST_KINDS.indexOf(kind) === -1) return { status: "error", message: "種類を選んでください" };
+  if (!text || text.length > 1000) return { status: "error", message: "内容は1〜1000字で書いてください" };
+  if (url && (!/^https:\/\/[^\s]+$/.test(url) || url.length > 500)) return { status: "error", message: "出典のURLは https:// で始まるものを入れてください" };
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return { status: "error", code: "busy", message: "混み合っています。少し待ってから送ってください" };
+  try {
+    var sh = ensureSheetWithHeaders(ss, POST_SHEET, POST_HEADERS); var hm = getHeaderMap(sh);
+    // 1人1日10件、全体で1日100件まで
+    var today = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd'), mine = 0, all = 0;
+    if (sh.getLastRow() >= 2) {
+      var n = Math.min(sh.getLastRow() - 1, 500), vals = sh.getRange(sh.getLastRow() - n + 1, 1, n, sh.getLastColumn()).getValues();
+      vals.forEach(function (r) { var d = safeGet(r, hm, '日時'); d = d instanceof Date ? Utilities.formatDate(d, 'Asia/Tokyo', 'yyyy/MM/dd') : String(d).slice(0, 10); if (d !== today) return; all++; if (String(safeGet(r, hm, '投稿者')).toLowerCase() === String(acc.email).toLowerCase()) mine++; });
+    }
+    if (mine >= 10 || all >= 100) return { status: "error", code: "limit", message: "今日送れる件数に達しました。明日またお願いします" };
+    var prof = accountProfile_(ss, acc.email);
+    sh.appendRow(createRowData(hm, { '日時': nowStr_(), '投稿者': acc.email, '所属': postCell_(prof['所属']), '職種': postCell_(prof['職種']), '表': t, '名前': postCell_(name), '種類': kind, '内容': postCell_(text), '出典URL': postCell_(url), '状態': '確認中' }));
+    try {
+      var c = CacheService.getScriptCache(), ck = 'post_mail_' + today, nm = Number(c.get(ck) || 0);
+      if (nm < 20) { c.put(ck, String(nm + 1), 21600); sendAdminEmail('マスタへの意見が届きました（' + kind + '）', (MASTER_TABLES[t] || {}).label + '「' + name + '」\n\n' + text.slice(0, 500) + '\n\nmaster.html の「意見・根拠」で公開・採用などを選んでください。'); }
+    } catch (e) { }
+    return { status: "success" };
+  } finally { lock.releaseLock(); }
+}
+// アカウントシートの所属・職種（列が無ければ空）
+function accountProfile_(ss, email) {
+  var out = {};
+  try {
+    var sh = ss.getSheetByName('アカウント'); if (!sh || sh.getLastRow() < 2) return out;
+    var hm = getHeaderMap(sh), vals = sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getValues();
+    for (var i = 0; i < vals.length; i++) if (String(safeGet(vals[i], hm, 'メールアドレス')).trim().toLowerCase() === String(email).toLowerCase()) { out['所属'] = mNorm_(safeGet(vals[i], hm, '所属')); out['職種'] = mNorm_(safeGet(vals[i], hm, '職種')); break; }
+  } catch (e) { }
+  return out;
+}
+function postList_(ss, p) {
+  var au = masterAuth_(ss, p); if (au.error) return au.error;
+  var sh = ss.getSheetByName(POST_SHEET); if (!sh || sh.getLastRow() < 2) return { status: "success", items: [], open: 0 };
+  var hm = getHeaderMap(sh), n = Math.min(sh.getLastRow() - 1, 3000), first = sh.getLastRow() - n + 1;
+  var vals = sh.getRange(first, 1, n, sh.getLastColumn()).getValues(), out = [], open = 0;
+  for (var i = vals.length - 1; i >= 0; i--) {
+    var it = {}; POST_HEADERS.forEach(function (h) { it[h] = mNorm_(safeGet(vals[i], hm, h)); });
+    it['状態'] = it['状態'] || '確認中'; if (it['状態'] === '確認中') open++;
+    if (p.open && it['状態'] !== '確認中') continue;
+    it._r = first + i; it.tableLabel = (MASTER_TABLES[it['表']] || {}).label || it['表'];
+    if (out.length < 300) out.push(it);
+  }
+  return { status: "success", items: out, open: open };
+}
+function postUpdate_(ss, p) {
+  var au = masterAuth_(ss, p); if (au.error) return au.error;
+  var id = Number(p.id), st = String(p.state || ''), memo = mClean_(p.memo).slice(0, 500);
+  if (POST_STATES.indexOf(st) === -1) return { status: "error", message: "状態を選んでください" };
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return { status: "error", code: "busy", message: "混み合っています" };
+  try {
+    var sh = ss.getSheetByName(POST_SHEET); if (!sh || !(id >= 2 && id <= sh.getLastRow())) return { status: "error", message: "その投稿が見つかりません" };
+    var hm = getHeaderMap(sh);
+    sh.getRange(id, hm['状態'] + 1).setValue(st);
+    sh.getRange(id, hm['管理者メモ'] + 1).setValue(postCell_(memo));
+    sh.getRange(id, hm['対応者'] + 1).setValue(au.acc.email);
+    sh.getRange(id, hm['対応日時'] + 1).setValue(nowStr_());
+    return { status: "success" };
+  } finally { lock.releaseLock(); }
+}
 
 // ===================== アカウントの管理（上位管理者が accounts.html から） =====================
 // 「アカウント」シート（登録・状態）と「アカウント権限」シート（権限）をまとめて見せ、
