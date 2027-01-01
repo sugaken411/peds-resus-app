@@ -366,8 +366,8 @@ async function confirmChg(ids){
   toast(r.done+'件を確認しました'+(r.own?'（自分の変更 '+r.own+'件は確認できません）':''));
   refreshPending();openHistory.apply(null,openHistory.last||[]);
 }
-// ポケットから届いた意見・根拠（「マスタへの意見」シート）。公開・採用にすると、その項目を開いたときに内容が出る（投稿者は出ない）
-const POST_STATES=['確認中','公開','採用','不採用','非表示'];
+// ポケットから届いた意見・根拠（「マスタへの意見」シート）。内容はポケットに出さない。確かめてマスタに反映したら「反映した」
+const POST_STATES=['確認中','検討中','反映した','反映しない','非表示'];
 async function refreshPosts(){
   let r;try{r=await api({action:'post_list',open:1})}catch(e){return}
   const b=document.getElementById('postBtn');if(!b||r.status!=='success')return;
@@ -379,11 +379,11 @@ async function openPosts(){
   let r;try{r=await api({action:'post_list'})}catch(e){r={status:'error',message:'通信できませんでした'}}
   if(r.status!=='success'){box.querySelector('.note').outerHTML='<p class="err">'+esc(r.message)+'</p>';return}
   const items=r.items||[];
-  let h=`<h3>💬 意見・根拠<button class="x" onclick="show('hist',false)">×</button></h3><p class="note">ポケットの各項目から、ログインした人が送ったものです（新しい順）。「公開」「採用」にすると、その項目を開いたときに内容と管理者メモが出ます。送った人の名前は出ません。患者情報が書かれていたら「非表示」にしてください。量を変えるときは、その項目を編集して理由に出典を書いてください。</p>`;
+  let h=`<h3>💬 意見・根拠<button class="x" onclick="show('hist',false)">×</button></h3><p class="note">ポケットの各項目から、ログインした人が送ったものです（新しい順）。投稿の文面はポケットには出ません。中身を確かめ、マスタを直す必要があればその項目を編集し（理由に出典を書く）、「反映した」にしてください。ポケットには「意見・根拠をもとに更新」の件数と日付だけ出ます。患者情報が書かれていたら「非表示」にしてください。</p>`;
   if(!items.length)h+='<p class="note" style="margin-top:8px">まだ投稿はありません。</p>';
   h+='<div class="hist"><table>'+items.map(x=>{const u=/^https:\/\/[^\s"'<>]+$/.test(x['出典URL']||'')?x['出典URL']:'';
     return `<tr><td><div class="small">${esc(x['日時'])} ・ ${esc(x['投稿者'])}${x['所属']?'（'+esc(x['所属'])+(x['職種']?'・'+esc(x['職種']):'')+'）':''}</div><div><span class="badge">${esc(x.tableLabel)}</span> <b>${esc(x['名前'])}</b> ・ ${esc(x['種類'])} ・ <b>${esc(x['状態'])}</b></div><div class="small" style="white-space:pre-wrap">${esc(x['内容'])}</div>${u?`<div class="small"><a class="lk" href="${esc(u)}" target="_blank" rel="noopener noreferrer">出典を開く ↗</a></div>`:''}
-    <div class="small" style="margin-top:4px"><input type="text" id="pm${x._r}" maxlength="500" placeholder="管理者メモ（公開すると表示）" value="${esc(x['管理者メモ']||'')}" style="width:100%"></div>
+    <div class="small" style="margin-top:4px"><input type="text" id="pm${x._r}" maxlength="500" placeholder="管理者メモ（管理者どうしの記録。ポケットには出ません）" value="${esc(x['管理者メモ']||'')}" style="width:100%"></div>
     <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px">${POST_STATES.map(st=>`<button class="chip ${x['状態']===st?'on':''}" onclick="setPost(${x._r},'${st}')">${st}</button>`).join('')}</div>${x['対応者']?`<div class="small note">対応: ${esc(x['対応者'])} ${esc(x['対応日時'])}</div>`:''}</td></tr>`}).join('')+'</table></div>';
   box.innerHTML=h;
 }

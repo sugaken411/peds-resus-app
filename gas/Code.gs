@@ -1,10 +1,10 @@
-// バージョン: V6.68 (シートを直接編集した分も変更履歴に残す。項目ごとに意見・根拠を投稿できる)
+// バージョン: V6.69 (成人データのシート直接編集も記録。投稿は公開せず管理者が確かめてマスタに反映)
 // ※このファイルはリポジトリ管理用のミラーです。実際の反映には
 //   script.google.com のプロジェクトに貼り付けて「新しいデプロイ」または
 //   既存デプロイの「新バージョン」として公開する必要があります。
 
 // 画面（ポケットの資料タブ）に「データ処理の版」として出す。このファイルの先頭のバージョンと同じにする
-var GAS_VERSION = 'V6.68';
+var GAS_VERSION = 'V6.69';
 
 function sendAdminEmail(subject, body) {
   try {
@@ -824,6 +824,7 @@ function getAdultData() {
     var sh = SpreadsheetApp.openById(ADULT_SHEET_ID).getSheetByName('成人データ');
     if (!sh) return out;
     var hm = getHeaderMap(sh); var vals = sh.getDataRange().getValues();
+    adultSnapCheck_(vals, {});
     for (var i = 1; i < vals.length; i++) {
       var r = vals[i]; var name = String(safeGet(r, hm, '表示名')).trim();
       if (!name || masterOff_(r, hm)) continue;
@@ -1964,6 +1965,7 @@ function masterSave_(ss, p) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(15000)) return { status: "error", code: "busy", message: "混み合っています。少し待ってから保存してください" };
   try {
+    if (conf.book === 'adult') adultSnapCheck_(null, { force: true, noLock: true }); // 先にシートで直接直された分を記録
     var d = mReadSheet_(conf); var sh = d.sh; var headers = d.headers; var n = d.lastCol;
     var rowNo = Number(p.row) || 0; var cur = null;
     if (op !== 'add' || rowNo) {
@@ -2096,6 +2098,7 @@ function masterSave_(ss, p) {
     if (lines.length) hist.getRange(hist.getLastRow() + 1, 1, lines.length, lines[0].length).setValues(lines);
 
     var now = mRowNorm_(sh.getRange(target, 1, 1, n).getValues()[0], n);
+    if (conf.book === 'adult') { try { adultSnapSave_(sh.getDataRange().getValues()); } catch (x) { } } // アプリで直した分は控えに入れて二重に記録しない
     return { status: "success", row: target, v: now, h: mHash_(now), headers: headers, shifted: op === 'add' && !!rowNo };
   } finally { lock.releaseLock(); }
 }
@@ -2144,16 +2147,95 @@ function onEdit(e) {
   } catch (err) { /* 記録に失敗しても編集は止めない */ }
 }
 
+// ===================== 成人データ（別ブック）のシート直接編集を記録する =====================
+// 別のスプレッドシートなので onEdit では気づけない。小児のブックに「控え」（隠しシート）を持ち、
+// マスタを配るとき（2分に1回まで）とアプリで成人データを保存する前に、今のシートと控えを比べて違いを「マスタ変更履歴」に残す。
+// 日時は気づいた時刻、編集者は不明。アプリで保存した分は保存後に控えを更新するので二重には残らない。
+// 控えが無いとき（初回）は控えを作るだけで記録しない。ユーザー決定 2027/1/2: 成人と小児は機能をそろえる。
+var ADULT_SNAP_SHEET = '_成人データの控え';
+function adultSnapSave_(vals) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(ADULT_SNAP_SHEET);
+  if (!sh) { sh = ss.insertSheet(ADULT_SNAP_SHEET); try { sh.hideSheet(); } catch (e) { } }
+  var rows = vals.map(function (r) { return r.map(function (v) { var x = mNorm_(v); return x === '' ? '' : "'" + x; }); });
+  var w = rows.reduce(function (m, r) { return Math.max(m, r.length); }, 1);
+  rows = rows.map(function (r) { while (r.length < w) r.push(''); return r; });
+  sh.clearContents();
+  if (sh.getMaxColumns() < w) sh.insertColumnsAfter(sh.getMaxColumns(), w - sh.getMaxColumns());
+  if (sh.getMaxRows() < rows.length) sh.insertRowsAfter(sh.getMaxRows(), rows.length - sh.getMaxRows());
+  if (rows.length) sh.getRange(1, 1, rows.length, w).setValues(rows);
+}
+function adultSnapCheck_(vals, opts) {
+  opts = opts || {};
+  try {
+    var cache = CacheService.getScriptCache();
+    if (!opts.force && cache.get('adult_snap_t')) return;
+    var lock = null;
+    if (!opts.noLock) { lock = LockService.getScriptLock(); if (!lock.tryLock(3000)) return; }
+    try {
+      cache.put('adult_snap_t', '1', 120);
+      if (!vals) { var ash = SpreadsheetApp.openById(ADULT_SHEET_ID).getSheetByName('成人データ'); if (!ash) return; vals = ash.getDataRange().getValues(); }
+      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var snapSh = ss.getSheetByName(ADULT_SNAP_SHEET);
+      if (!snapSh || snapSh.getLastRow() < 1) { adultSnapSave_(vals); return; }
+      var old = snapSh.getDataRange().getValues().map(function (r) { return r.map(mNorm_); });
+      var cur = vals.map(function (r) { return r.map(mNorm_); });
+      var lines = adultSnapDiff_(old, cur);
+      if (lines.length) {
+        var conf = MASTER_TABLES.A, hist = ensureSheetWithHeaders(ss, MASTER_HIST_SHEET, MASTER_HIST_HEADERS), hm = mHistCols_(hist), stamp = nowStr_();
+        var who = '（シートで直接・編集者不明）', why = '（成人データのシートで直接直された分。日時は気づいた時刻）';
+        var out;
+        if (lines.length > 300) {
+          out = [createRowData(hm, { '日時': stamp, '編集者': who, '表': conf.label, 'シート': conf.sheet, '行': '', '操作': 'シートで修正', '名前': "'" + lines.length + 'か所をまとめて変更', '項目': '', '変更前': '', '変更後': '', '理由': "'" + why, '要確認': '◯' })];
+        } else {
+          out = lines.map(function (l) {
+            return createRowData(hm, { '日時': stamp, '編集者': who, '表': conf.label, 'シート': conf.sheet, '行': l.row, '操作': l.op, '名前': "'" + (l.name || '（名前なし）'), '項目': l.field ? "'" + l.field : '',
+              '変更前': l.before === '' ? '' : "'" + String(l.before).slice(0, 3000), '変更後': l.after === '' ? '' : "'" + String(l.after).slice(0, 3000), '理由': "'" + why, '要確認': l.need ? '◯' : '' });
+          });
+        }
+        hist.getRange(hist.getLastRow() + 1, 1, out.length, out[0].length).setValues(out);
+      }
+      if (lines.length || old.length !== cur.length) adultSnapSave_(vals);
+    } finally { if (lock) lock.releaseLock(); }
+  } catch (e) { /* 記録に失敗しても配信は止めない */ }
+}
+// 控え(old)と今(cur)の違い。行は「種別＋表示名」で対応づける（並べ替え・行の挿入でずれないように）
+function adultSnapDiff_(old, cur) {
+  var conf = MASTER_TABLES.A, lines = [];
+  var isSafety = function (h) { return mIn_(h, conf.safety, conf.safetyRe) || h === MASTER_OFF_COL; };
+  var ho = (old[0] || []).map(function (h) { return String(h).trim(); }), hc = (cur[0] || []).map(function (h) { return String(h).trim(); });
+  var w = Math.max(ho.length, hc.length);
+  for (var c = 0; c < w; c++) if ((ho[c] || '') !== (hc[c] || '')) lines.push({ row: 1, op: 'シートで見出しを変更', name: '（見出し）', field: ho[c] || ('列' + (c + 1)), before: ho[c] || '', after: hc[c] || '', need: true });
+  var keyOf = function (h, r) { var k = h.indexOf('種別'), n = h.indexOf('表示名'); return (k === -1 ? '' : String(r[k] || '').trim()) + '|' + (n === -1 ? '' : String(r[n] || '').trim()); };
+  var mapRows = function (h, rows) { var m = {}, order = []; for (var i = 1; i < rows.length; i++) { var k = keyOf(h, rows[i]); if (k === '|' && !rows[i].join('')) continue; var kk = k, j = 2; while (m[kk]) kk = k + '#' + (j++); m[kk] = { row: i + 1, v: rows[i] }; order.push(kk); } return { m: m, order: order }; };
+  var mo = mapRows(ho, old), mc = mapRows(hc, cur);
+  var nameOf = function (k) { return k.split('#')[0].split('|')[1]; };
+  mc.order.forEach(function (k) {
+    var a = mc.m[k], b = mo.m[k];
+    if (!b) { lines.push({ row: a.row, op: 'シートで追加', name: nameOf(k), field: '', before: '', after: a.v.filter(String).join(' / ').slice(0, 500), need: true }); return; }
+    for (var c = 0; c < hc.length; c++) {
+      var h = hc[c]; if (!h) continue; var oc = ho.indexOf(h);
+      var bv = oc === -1 ? '' : String(b.v[oc] == null ? '' : b.v[oc]), av = String(a.v[c] == null ? '' : a.v[c]);
+      if (bv !== av) lines.push({ row: a.row, op: 'シートで修正', name: nameOf(k), field: h, before: bv, after: av, need: isSafety(h) });
+    }
+  });
+  mo.order.forEach(function (k) { if (!mc.m[k]) lines.push({ row: '', op: 'シートで削除', name: nameOf(k), field: '', before: mo.m[k].v.filter(String).join(' / ').slice(0, 500), after: '', need: true }); });
+  return lines;
+}
+
 // ===================== 項目ごとの意見・根拠の投稿 =====================
 // ポケットの薬剤・物品・セットを開くと「意見・根拠を送る」。ログインした人だけ送れる（誰が送ったかはシートに残る）。
-// 「マスタへの意見」シートに1行。管理者が master.html で 公開・採用・不採用・非表示 を決めるまで、ポケットには件数だけ出す
-// （内容は公開・採用にしたものだけ。投稿者は出さない）。患者情報を書かない注意を画面に出す。
+// 「マスタへの意見」シートに1行。投稿の内容はポケットには出さない。管理者が master.html で中身を確かめ、
+// 必要ならその項目を編集してマスタに反映し、状態を「反映した」にする（ポケットには件数と最後に反映した日だけ出す）。
+// 患者情報を書かない注意を画面に出す。ユーザー決定 2027/1/2: 公開ではなく、精査してマスタに反映するかを決める。
 var POST_SHEET = 'マスタへの意見';
 var POST_HEADERS = ['日時', '投稿者', '所属', '職種', '表', '名前', '種類', '内容', '出典URL', '状態', '管理者メモ', '対応者', '対応日時'];
 var POST_KINDS = ['意見', '根拠・文献', 'ガイドライン', '誤りの指摘', '質問'];
-var POST_STATES = ['確認中', '公開', '採用', '不採用', '非表示'];
+var POST_STATES = ['確認中', '検討中', '反映した', '反映しない', '非表示'];
+var POST_OLD_STATES = { '公開': '反映しない', '採用': '反映した', '不採用': '反映しない' };
 var POST_TABLES = ['S', 'C', 'E', 'SET', 'A'];
 var MPOSTS_CACHE_ = null;
+function postState_(s) { s = String(s == null ? '' : s).trim(); return POST_OLD_STATES[s] || s || '確認中'; }
 function mPosts_() {
   if (MPOSTS_CACHE_) return MPOSTS_CACHE_;
   var out = { byKey: {}, openTotal: 0 };
@@ -2163,15 +2245,14 @@ function mPosts_() {
       var hm = getHeaderMap(sh), n = Math.min(sh.getLastRow() - 1, 3000);
       var vals = sh.getRange(sh.getLastRow() - n + 1, 1, n, sh.getLastColumn()).getValues();
       for (var i = vals.length - 1; i >= 0; i--) {
-        var r = vals[i], st = mNorm_(safeGet(r, hm, '状態')).trim() || '確認中';
-        if (st === '不採用' || st === '非表示') continue;
+        var r = vals[i], st = postState_(safeGet(r, hm, '状態'));
+        if (st === '反映しない' || st === '非表示') continue;
         var k = mNorm_(safeGet(r, hm, '表')) + '|' + mNorm_(safeGet(r, hm, '名前'));
-        var b = out.byKey[k] = out.byKey[k] || { open: 0, items: [] };
-        if (st === '確認中') { b.open++; out.openTotal++; continue; }
-        if (b.items.length < 5) {
-          var dt = safeGet(r, hm, '日時');
-          b.items.push({ kind: mNorm_(safeGet(r, hm, '種類')), text: mNorm_(safeGet(r, hm, '内容')).slice(0, 1000), url: mNorm_(safeGet(r, hm, '出典URL')).slice(0, 500),
-            status: st, memo: mNorm_(safeGet(r, hm, '管理者メモ')).slice(0, 500), date: dt instanceof Date ? Utilities.formatDate(dt, 'Asia/Tokyo', 'yyyy/MM/dd') : mNorm_(dt).slice(0, 10) });
+        var b = out.byKey[k] = out.byKey[k] || { open: 0, done: 0, doneDate: '' };
+        if (st === '確認中' || st === '検討中') { b.open++; out.openTotal++; continue; }
+        if (st === '反映した') {
+          b.done++;
+          if (!b.doneDate) { var dt = safeGet(r, hm, '対応日時') || safeGet(r, hm, '日時'); b.doneDate = dt instanceof Date ? Utilities.formatDate(dt, 'Asia/Tokyo', 'yyyy/MM/dd') : mNorm_(dt).slice(0, 10); }
         }
       }
     }
@@ -2212,7 +2293,7 @@ function itemPost_(ss, p) {
     sh.appendRow(createRowData(hm, { '日時': nowStr_(), '投稿者': acc.email, '所属': postCell_(prof['所属']), '職種': postCell_(prof['職種']), '表': t, '名前': postCell_(name), '種類': kind, '内容': postCell_(text), '出典URL': postCell_(url), '状態': '確認中' }));
     try {
       var c = CacheService.getScriptCache(), ck = 'post_mail_' + today, nm = Number(c.get(ck) || 0);
-      if (nm < 20) { c.put(ck, String(nm + 1), 21600); sendAdminEmail('マスタへの意見が届きました（' + kind + '）', (MASTER_TABLES[t] || {}).label + '「' + name + '」\n\n' + text.slice(0, 500) + '\n\nmaster.html の「意見・根拠」で公開・採用などを選んでください。'); }
+      if (nm < 20) { c.put(ck, String(nm + 1), 21600); sendAdminEmail('マスタへの意見が届きました（' + kind + '）', (MASTER_TABLES[t] || {}).label + '「' + name + '」\n\n' + text.slice(0, 500) + '\n\nmaster.html の「意見・根拠」で中身を確かめ、マスタに反映するか決めてください。'); }
     } catch (e) { }
     return { status: "success" };
   } finally { lock.releaseLock(); }
@@ -2234,8 +2315,8 @@ function postList_(ss, p) {
   var vals = sh.getRange(first, 1, n, sh.getLastColumn()).getValues(), out = [], open = 0;
   for (var i = vals.length - 1; i >= 0; i--) {
     var it = {}; POST_HEADERS.forEach(function (h) { it[h] = mNorm_(safeGet(vals[i], hm, h)); });
-    it['状態'] = it['状態'] || '確認中'; if (it['状態'] === '確認中') open++;
-    if (p.open && it['状態'] !== '確認中') continue;
+    it['状態'] = postState_(it['状態']); var isOpen = it['状態'] === '確認中' || it['状態'] === '検討中'; if (isOpen) open++;
+    if (p.open && !isOpen) continue;
     it._r = first + i; it.tableLabel = (MASTER_TABLES[it['表']] || {}).label || it['表'];
     if (out.length < 300) out.push(it);
   }
