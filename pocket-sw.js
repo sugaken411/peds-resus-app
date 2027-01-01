@@ -1,7 +1,7 @@
 // ポケット支援ツールのオフライン用 Service Worker。
 // 画面とJSを端末に保存し、通信できないとき・電波が弱くて遅いときは保存分で開く（マスタは pocket.html が localStorage に保存）。
 // 画面やJSを更新したら VERSION を上げ、js/version.js の版数も同じにする（tests/run.js が確かめる）。
-const VERSION = 'pocket-v23';
+const VERSION = 'pocket-v24';
 const FILES = ['index.html', 'pocket.html', 'js/auth-config.js', 'js/auth.js', 'account.html', 'scores.html', 'js/drugcalc.js', 'js/master-guard.js', 'js/item-posts.js', 'js/version.js', 'js/scores-index.js', 'js/feedback.js', 'js/solo.js', 'js/icon-style.js', 'js/signup-nudge.js', 'icons.html', 'manifest-pocket.webmanifest', 'icons/pocket-180.png', 'icons/pocket-192.png'];
 // 保存分がある画面は、通信がこの時間内に終わらなければ保存分を先に出す（通信は続けて、届いたら次回用に保存）
 const WAIT_MS = 3000;

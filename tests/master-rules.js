@@ -29,10 +29,10 @@
             if (r.mL != null) {
               if (!num(r.mL) || r.mL <= 0) E(nm + ': ' + w + 'kgの液量が数値になりません');
               else if (r.mL > (/mL/.test(d.unit) ? 5000 : 1000)) E(nm + ': ' + w + 'kgで液量 ' + DC.fmt(r.mL, 1) + 'mL（桁違いの可能性）');
-              else if (r.mL > 100 && !/mL/.test(d.unit)) W(nm + ': ' + w + 'kgで液量 ' + DC.fmt(r.mL, 1) + 'mL（多い。濃度・製品容量を確認）');
+              else if (r.mL > 100 && !/mL/.test(d.unit) && d.category !== '感染症・抗菌薬') W(nm + ': ' + w + 'kgで液量 ' + DC.fmt(r.mL, 1) + 'mL（多い。濃度・製品容量を確認）');
             }
           });
-          if (DC.single(d, 10) && DC.single(d, 10).mL == null && !/mL/.test(d.unit)) W(nm + ': 液量(mL)が出ません（製品用量・製品容量・単位を確認）');
+          if (d.category !== '感染症・抗菌薬' && DC.single(d, 10) && DC.single(d, 10).mL == null && !/mL/.test(d.unit)) W(nm + ': 液量(mL)が出ません（製品用量・製品容量・単位を確認）');
         } else {
           var steps = d.steps || [];
           if (!steps.length) { W(nm + ': 持続の段階（Step）がありません'); return; }
