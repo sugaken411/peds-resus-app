@@ -1,4 +1,4 @@
-// バージョン: V6.65 (メール登録: ACCOUNT_MAIL=1 でも、メール送信の許可が出るまでは管理者の承認で登録)
+// バージョン: V6.65 (メール登録をはじめからオン（ACCOUNT_MAIL=0 で止める）。メール送信の許可が出るまでは管理者の承認で登録)
 // ※このファイルはリポジトリ管理用のミラーです。実際の反映には
 //   script.google.com のプロジェクトに貼り付けて「新しいデプロイ」または
 //   既存デプロイの「新バージョン」として公開する必要があります。
@@ -1432,9 +1432,9 @@ var SESSION_DAYS = 30;
 var LOCK_AFTER = 5, LOCK_MIN = 15;
 var MAIL_PER_ADDR_HOUR = 3, MAIL_PER_DAY = 60;
 var SIGNUP_PER_DAY = 30; // メールなしの登録申請の1日の上限（シートが埋まらないように）
-// 確認メール・再設定メールを使うか。スクリプト プロパティ ACCOUNT_MAIL=1 で使う（メール送信の許可が必要）。
+// 確認メール・再設定メールを使うか。はじめから使う（止めるときはスクリプト プロパティ ACCOUNT_MAIL=0）。メール送信の許可が必要。
 // 使わないときは、登録すると「承認待ち」になり、管理者が「アカウント」シートの状態を「有効」にすると使える。
-function accountMailOn_() { return PropertiesService.getScriptProperties().getProperty('ACCOUNT_MAIL') === '1' && mailReady_(); }
+function accountMailOn_() { return PropertiesService.getScriptProperties().getProperty('ACCOUNT_MAIL') !== '0' && mailReady_(); }
 // メールを送れるか（オーナーがメール送信を許可したか）。10分覚える。送れないうちは、登録は管理者の承認で進める
 function mailReady_() {
   var c = CacheService.getScriptCache(), v = c.get('mail_ready');
