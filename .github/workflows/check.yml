@@ -1,0 +1,21 @@
+# 自動テスト: 画面・計算のテスト（tests/run.js）と本番マスタの確認（tests/master-check.js）
+# 変更を送ったとき・毎朝6時（日本時間）・手動（Actions の画面の「Run workflow」）で動く。失敗すると GitHub からメールが届く
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 21 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 計算・画面のテスト
+        run: node tests/run.js
+      - name: 本番マスタの確認
+        run: node tests/master-check.js
