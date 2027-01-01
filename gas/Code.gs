@@ -1,4 +1,4 @@
-// バージョン: V6.64 (メールから始める登録・所属/職種/氏名・振り返りのログイン必須化（REVIEW_LOGIN=1 でオン）)
+// バージョン: V6.65 (メール登録: ACCOUNT_MAIL=1 でも、メール送信の許可が出るまでは管理者の承認で登録)
 // ※このファイルはリポジトリ管理用のミラーです。実際の反映には
 //   script.google.com のプロジェクトに貼り付けて「新しいデプロイ」または
 //   既存デプロイの「新バージョン」として公開する必要があります。
@@ -1434,7 +1434,13 @@ var MAIL_PER_ADDR_HOUR = 3, MAIL_PER_DAY = 60;
 var SIGNUP_PER_DAY = 30; // メールなしの登録申請の1日の上限（シートが埋まらないように）
 // 確認メール・再設定メールを使うか。スクリプト プロパティ ACCOUNT_MAIL=1 で使う（メール送信の許可が必要）。
 // 使わないときは、登録すると「承認待ち」になり、管理者が「アカウント」シートの状態を「有効」にすると使える。
-function accountMailOn_() { return PropertiesService.getScriptProperties().getProperty('ACCOUNT_MAIL') === '1'; }
+function accountMailOn_() { return PropertiesService.getScriptProperties().getProperty('ACCOUNT_MAIL') === '1' && mailReady_(); }
+// メールを送れるか（オーナーがメール送信を許可したか）。10分覚える。送れないうちは、登録は管理者の承認で進める
+function mailReady_() {
+  var c = CacheService.getScriptCache(), v = c.get('mail_ready');
+  if (v === null) { try { v = MailApp.getRemainingDailyQuota() > 0 ? '1' : '0'; } catch (e) { v = '0'; } c.put('mail_ready', v, 600); }
+  return v === '1';
+}
 // 小児振り返り（ブリーフィング・デブリーフィング・事案検索・ダッシュボード）をログイン必須にするか。
 // スクリプト プロパティ REVIEW_LOGIN=1 でオン。オンのときは メンバー 以上のアカウントだけが事案を読み書きできる
 function reviewLoginOn_() { return PropertiesService.getScriptProperties().getProperty('REVIEW_LOGIN') === '1'; }

@@ -52,6 +52,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;bac
 <body>
 <div class="wrap">
   <div class="top"><h1>🚑 救急ツール</h1><span id="auth-slot"></span></div>
+  <div id="signup-nudge"></div>
 
   <div class="tool pocket">
     <div class="hd"><img src="icons/pocket-180.png" alt="" data-icon-tool="pocket"><div><div class="t">ポケット支援ツール</div><div class="d">体重・年齢から薬剤量・物品サイズ・セット・検査値をすぐ参照。ログイン不要・圏外でも開けます。</div></div></div>
@@ -71,6 +72,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;bac
 </div>
 <script src="js/auth-config.js"></script>
 <script src="js/auth.js"></script>
+<script src="js/signup-nudge.js"></script>
 <script>if(window.Auth)Auth.mount(document.getElementById('auth-slot'));
 // ポケット支援ツールだけを配るURL（開くと振り返りへのリンクが出ない）
 document.getElementById('copy-solo').onclick=function(){var u=new URL('pocket.html?solo=1',location.href).href,b=this;(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){b.textContent='コピーしました'},function(){prompt('このリンクを配ってください',u)})};</script>
