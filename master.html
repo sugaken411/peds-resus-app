@@ -33,6 +33,7 @@ main{max-width:1000px;margin:0 auto;padding:10px 12px}
 .chip.on{background:var(--ac);border-color:var(--ac);color:#fff}
 .btn{border:0;border-radius:10px;padding:10px 14px;background:var(--ac);color:#fff;font-weight:600;cursor:pointer}
 .btn.ghost{background:#e9e9ee;color:var(--ink)}
+.btn.warn{background:#b26a00;color:#fff}
 .btn.red{background:var(--red)}
 .btn:disabled{opacity:.5}
 .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
@@ -86,11 +87,12 @@ a.lk{color:var(--ac)}
       <div class="bar">
         <button class="btn" onclick="openNew()">＋ 行を追加</button>
         <button class="btn ghost" onclick="openHistory()">🕘 変更履歴</button>
+        <button class="btn ghost" id="pendBtn" onclick="openHistory(0,true)" style="display:none"></button>
         <a class="lk small" id="sheetLink" target="_blank" rel="noopener">シートで開く ↗</a>
         <a class="lk small" id="accLink" href="accounts.html" style="display:none">👥 アカウント管理</a>
         <span class="note" id="count"></span>
       </div>
-      <p class="note">ここで直した内容は、ポケット支援ツール・作戦盤を次に開いたときに反映されます。量・サイズに関わる項目（⚠）を変えるときは理由（根拠）が必要で、すべての変更が「マスタ変更履歴」シートに残ります。行は消さずに「無効」にできます。</p>
+      <p class="note">ここで直した内容は、ポケット支援ツール・作戦盤を次に開いたときに反映されます。量・サイズに関わる項目（⚠）を変えるときは理由（根拠）が必要で、すべての変更が「マスタ変更履歴」シートに残ります。量・サイズの変更と無効・有効は、別の管理者が「確認した」を押すまでポケットに「確認待ち」と出ます。行は消さずに「無効」にできます。</p>
     </div>
     <div class="card list" id="list"></div>
   </div>
@@ -148,7 +150,7 @@ async function loadTable(id){
   document.getElementById('tabs').innerHTML=T.tables.map(t=>`<button class="chip ${t.id===id?'on':''}" onclick="loadTable('${t.id}')">${esc(t.label)}</button>`).join('');
   document.getElementById('accLink').style.display=r.role==='上位管理者'?'':'none';
   document.getElementById('sheetLink').href=`https://docs.google.com/spreadsheets/d/${T.book}/edit#gid=${T.gid}`;
-  renderList();
+  renderList(); refreshPending();
   if(want.row){const rw=T.rows.find(x=>x.r===want.row);want.row=0;if(rw)openEdit(rw.r)}
 }
 
@@ -329,19 +331,39 @@ async function doOff(op){
 }
 
 // ---------- 変更履歴 ----------
-async function openHistory(row){
+// 量・サイズの変更は、編集した人とは別の管理者が「確認した」を押すまで「確認待ち」（ポケットにも印が出る）
+async function refreshPending(){
+  let r;try{r=await api({action:'master_history',pending:1})}catch(e){return}
+  const b=document.getElementById('pendBtn');if(!b||r.status!=='success')return;
+  b.style.display=r.pending?'':'none';b.textContent='⏳ 確認待ち '+r.pending+'件';b.className='btn'+(r.pending?' warn':' ghost');
+}
+function histTitle(row,pend){return pend?'⏳ 確認待ちの変更（すべての表）':`🕘 ${row?row+'行目の':esc(T.conf.label)+'の'}変更履歴`}
+async function openHistory(row,pend){
   const box=document.getElementById('hist');
-  box.innerHTML=`<h3>🕘 ${row?row+'行目の':esc(T.conf.label)+'の'}変更履歴<button class="x" onclick="show('hist',false)">×</button></h3><p class="note">読み込み中…</p>`;show('hist');
-  let r;try{r=await api({action:'master_history',t:T.id,row:row||''})}catch(e){r={status:'error',message:'通信できませんでした'}}
+  box.innerHTML=`<h3>${histTitle(row,pend)}<button class="x" onclick="show('hist',false)">×</button></h3><p class="note">読み込み中…</p>`;show('hist');
+  let r;try{r=await api(pend?{action:'master_history',pending:1}:{action:'master_history',t:T.id,row:row||''})}catch(e){r={status:'error',message:'通信できませんでした'}}
   if(r.status!=='success'){box.querySelector('.note').outerHTML='<p class="err">'+esc(r.message)+'</p>';return}
-  const items=r.items||[];
-  let h=`<h3>🕘 ${row?row+'行目の':esc(T.conf.label)+'の'}変更履歴<button class="x" onclick="show('hist',false)">×</button></h3>`;
-  h+='<p class="note">新しい順（最大300件）。行を追加すると下の行の番号がずれるため、古い履歴の行番号は今とちがうことがあります。</p>';
-  if(!items.length)h+='<p class="note" style="margin-top:8px">まだ変更はありません。</p>';
+  const items=r.items||[];const me=String(r.me||'').toLowerCase();
+  const mine=x=>String(x['編集者']||'').toLowerCase()===me;
+  const others=items.filter(x=>x._pending&&!mine(x));
+  let h=`<h3>${histTitle(row,pend)}<button class="x" onclick="show('hist',false)">×</button></h3>`;
+  h+=pend?'<p class="note">量・サイズの変更と、無効・有効の切り替えです。内容を確かめて「確認した」を押してください。自分で変えたものは、ほかの管理者に確認してもらいます。</p>'
+    :'<p class="note">新しい順（最大300件）。行を追加すると下の行の番号がずれるため、古い履歴の行番号は今とちがうことがあります。</p>';
+  if(!items.length)h+=`<p class="note" style="margin-top:8px">${pend?'確認待ちの変更はありません。':'まだ変更はありません。'}</p>`;
+  if(pend&&others.length>1)h+=`<button class="btn" style="margin:8px 0" onclick="confirmChg(${JSON.stringify(others.map(x=>x._r))})">✅ 表示中の${others.length}件をまとめて確認した</button>`;
   h+='<div class="hist"><table>'+items.map((x,k)=>{
     const canBack=row&&E&&E.mode==='edit'&&String(x['行'])===String(E.row)&&col(x['項目'])>=0&&editCols().indexOf(col(x['項目']))>=0;
-    return `<tr><td><div class="small">${esc(x['日時'])} ・ ${esc(x['編集者'])}</div><div><b>${esc(x['名前'])}</b>${row?'':' <span class="badge">'+esc(x['行'])+'行</span>'} ${esc(x['操作'])}: ${esc(x['項目'])}</div><div class="small">${esc(x['変更前']||'（空）')} → <b>${esc(x['変更後']||'（空）')}</b></div>${x['理由']?`<div class="small note">理由: ${esc(x['理由'])}</div>`:''}${canBack?`<button class="chip" style="margin-top:4px" onclick="backTo(${k})">この変更の前の値をフォームに入れる</button>`:''}</td></tr>`}).join('')+'</table></div>';
-  box.innerHTML=h;openHistory.items=items;
+    const st=x._pending?(mine(x)?'<div class="small" style="color:#b26a00">⏳ ほかの管理者の確認待ち</div>':`<button class="chip" style="margin-top:4px" onclick="confirmChg([${x._r}])">✅ 確認した</button> <span class="small" style="color:#b26a00">⏳ 確認待ち</span>`)
+      :(x['確認者']?`<div class="small note">✅ 確認: ${esc(x['確認者'])} ${esc(x['確認日時'])}</div>`:'');
+    return `<tr><td><div class="small">${esc(x['日時'])} ・ ${esc(x['編集者'])}</div><div><b>${esc(x['名前'])}</b>${row?'':' <span class="badge">'+esc(pend?x['表']+' ':'')+esc(x['行'])+'行</span>'} ${esc(x['操作'])}: ${esc(x['項目'])}</div><div class="small">${esc(x['変更前']||'（空）')} → <b>${esc(x['変更後']||'（空）')}</b></div>${x['理由']?`<div class="small note">理由: ${esc(x['理由'])}</div>`:''}${st}${canBack?`<button class="chip" style="margin-top:4px" onclick="backTo(${k})">この変更の前の値をフォームに入れる</button>`:''}</td></tr>`}).join('')+'</table></div>';
+  box.innerHTML=h;openHistory.items=items;openHistory.last=[row,pend];
+}
+async function confirmChg(ids){
+  if(ids.length>1&&!confirm(ids.length+'件の変更を「確認した」にします。内容を確かめましたか？'))return;
+  let r;try{r=await api({action:'master_confirm',ids:ids})}catch(e){r={status:'error',message:'通信できませんでした'}}
+  if(r.status!=='success'){toast(r.message||'確認できませんでした');return}
+  toast(r.done+'件を確認しました'+(r.own?'（自分の変更 '+r.own+'件は確認できません）':''));
+  refreshPending();openHistory.apply(null,openHistory.last||[]);
 }
 function backTo(k){
   const x=openHistory.items[k];const i=col(x['項目']);

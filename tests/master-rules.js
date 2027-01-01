@@ -64,6 +64,8 @@
     var an = {};
     (data.adult || []).forEach(function (a) { if (a.btnName) an[a.btnName] = 1; if (a.name) an[a.name] = 1; });
     (data.adult || []).filter(function (a) { return kindOf(a) === 'セット'; }).forEach(function (s) { (s.items || []).forEach(function (it) { if (!an[String(it).trim()]) E('成人セット「' + s.btnName + '」: 「' + it + '」が成人データにありません'); }); });
+    // 6) 別の管理者の確認待ち（量・サイズの変更）
+    (data.recentChanges || []).filter(function (x) { return x.pending; }).forEach(function (x) { W('確認待ち: ' + x.table + '「' + x.name + '」' + x.field + ' ' + (x.before || '（空）') + '→' + (x.after || '（空）') + '（' + x.date + '、マスタ編集で「確認した」を押す）'); });
     return { errors: errors, warns: warns, metrics: m };
   }
   g.MasterRules = { checkMaster: checkMaster };
