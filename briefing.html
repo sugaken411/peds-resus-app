@@ -453,6 +453,7 @@
 <script src="js/auth.js"></script>
 <script src="js/review-gate.js"></script>
 <script src="js/drugcalc.js"></script>
+<script src="js/master-guard.js"></script>
 <script>
   // -----------------------------------------------------
   // V6.2 完全統合復元ロジック
@@ -493,7 +494,18 @@
   function cachedNote(c) { const d = new Date(c.at); return `📦 保存データ ${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}（通信できませんでした）`; }
 
   function jsonpCallback(res, fromCache) {
-    if (!fromCache) saveSharedMaster(res);
+    if (!fromCache) {
+      // 前回の正しいデータより大きく欠けていたら使わず、保存分で開く（js/master-guard.js）
+      const c = readSharedMaster();
+      const gd = window.MasterGuard ? MasterGuard.check(res, c && c.data) : { ok: true };
+      if (!gd.ok && c) {
+        jsonpCallback(c.data, true);
+        const dEl = document.getElementById('disp-master-time');
+        if (dEl) { dEl.innerText = '⚠ 最新データに欠け（' + gd.reason + '）のため保存データで表示中'; dEl.style.color = '#b26a00'; }
+        return;
+      }
+      if (gd.ok) saveSharedMaster(res);
+    }
     try {
       if (res && res.status === "success") {
         master.drugs = res.drugs || []; master.equipment = res.equipment || []; master.scenarios = res.scenarios || [];

@@ -12,6 +12,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/pocket-192.png">
 <meta name="apple-mobile-web-app-title" content="ポケット">
 <script src="js/icon-style.js"></script>
+<script src="js/version.js"></script>
 <script src="js/solo.js"></script>
 <style>
 :root{
@@ -271,7 +272,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
   <details class="acc"><summary>❤️ 年齢別バイタルの目安<span class="cnt">小児</span></summary><div class="acc-body" id="vital-area"></div></details>
   <details class="acc" id="user-acc"><summary>⭐ お気に入り・メモ<span class="cnt" id="user-cnt"></span></summary><div class="acc-body" id="user-area"></div></details>
   <details class="acc" id="src-acc"><summary>🗂 データの出どころ・編集<span class="cnt">管理</span></summary><div class="acc-body" id="src-area"></div></details>
-  <div class="card"><p class="note">データは作戦盤と同じマスタ（スプレッドシート）から読み込んでいます。<span id="sync-time"></span>
+  <div class="card"><p class="note">データは作戦盤と同じマスタ（スプレッドシート）から読み込んでいます。<span id="sync-time"></span><br><span style="font-size:.75rem">アプリの版 <span class="app-version">v21</span>・データ処理の版 <span id="gas-ver">--</span></span>
     <button class="chip" onclick="reloadMaster()" style="margin-left:6px">再読込</button></p></div>
 </section>
 </main>
@@ -288,6 +289,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 </nav>
 
 <script src="js/drugcalc.js"></script>
+<script src="js/master-guard.js"></script>
 <script src="js/scores-index.js"></script>
 <script src="js/feedback.js"></script>
 <script src="js/auth-config.js"></script>
@@ -473,12 +475,20 @@ function reloadMaster(){
   document.body.appendChild(s); setTimeout(hideLoader,15000);
 }
 function onMaster(res){
-  if(res&&res.status==='success'){const at=Date.now();try{localStorage.setItem(CACHE_KEY,JSON.stringify({at:at,data:res}))}catch(e){}applyMaster(res,at,false)}
+  if(res&&res.status==='success'){
+    // 前回の正しいデータより大きく欠けていたら使わない（保存もしない）
+    let prev=null;try{const c=JSON.parse(localStorage.getItem(CACHE_KEY)||'null');prev=c&&c.data}catch(e){}
+    const gd=window.MasterGuard?MasterGuard.check(res,prev):{ok:true};
+    if(gd.ok){M._guard='';const at=Date.now();try{localStorage.setItem(CACHE_KEY,JSON.stringify({at:at,data:res}))}catch(e){}applyMaster(res,at,false)}
+    else if(prev){M._guard=`最新のマスタに欠けがあったため（${gd.reason}）、前回の保存データを使っています。管理者にシートの確認を依頼してください`;const st=document.getElementById('sync-time');st.textContent=st.textContent.replace('・最新を確認中…','・最新データに異常');recalc()}
+    else{M._guard='';applyMaster(res,Date.now(),false)}
+  }
   hideLoader();
 }
 function applyMaster(r,at,cached){
   M.drugs=r.drugs||[];M.equipment=r.equipment||[];M.scenarios=r.scenarios||[];M.weightMaster=r.weightMaster||[];M.pewsMaster=r.pewsMaster||[];M.tests=r.tests||[];M.settings=r.settings||{};M.adult=r.adult||[];M.library=r.library||[];
   M._at=at;M._cached=!!cached;
+  {const gv=document.getElementById('gas-ver');if(gv)gv.textContent=r.gasVersion||'--'}
   const d=new Date(at);document.getElementById('sync-time').textContent=`（${cached?'保存データ':'同期'} ${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}${cached?'・最新を確認中…':''}）`;
   if(cached)hideLoader(); buildStatic(); recalc();
 }
@@ -560,6 +570,7 @@ function recalc(){
   if(!isNaN(w)&&w>0&&peds&&ageM>=0&&M.weightMaster.length){const row=wmRow(ageM);if(w<lowOf(row)*0.7||w>highOf(row)*1.5)bad.push(`体重 ${fmt(w,1)} kg は ${ageTextOf(ageM)} の体格幅（${fmt(lowOf(row),1)}〜${fmt(highOf(row),1)} kg）から大きく外れています。体重か年齢の打ち間違いがないか確認してください`);else if(w<lowOf(row)||w>highOf(row))r.notes.push(`⚠️ 入力体重は同年齢の3〜97%タイル（${fmt(lowOf(row),1)}〜${fmt(highOf(row),1)} kg）から外れています。`)}
   if(peds&&r.hi>=40)r.notes.push('体重40kg以上: mg/kgで出した量が成人量を超えることがあります。「上限の設定なし」の薬は成人量を超えないか確認してください（成人モードも参照）。');
   r.stale=(M._cached&&M._at&&Date.now()-M._at>14*864e5)?`薬剤・物品のデータは${Math.floor((Date.now()-M._at)/864e5)}日前に保存したものです。通信できる所で開き直すと最新になります`:'';
+  if(M._guard)r.stale=(r.stale?r.stale+'。':'')+M._guard;
   r.bad=bad;W=r;const warns=[...bad,...(r.stale?[r.stale]:[])];
   // 表示
   const has=W.mid>0;const rng=has&&W.hi-W.lo>0.05;
