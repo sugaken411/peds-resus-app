@@ -11,6 +11,7 @@
 <link rel="apple-touch-icon" href="icons/home-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/home-192.png">
 <meta name="apple-mobile-web-app-title" content="救急ツール">
+<script src="js/icon-style.js"></script>
 <script>
 // 以前はこのアドレスが作戦盤（ブリーフィング）だった。事案番号などが付いた古いリンクは作戦盤へ送る
 (function(){var q=location.search;if(/[?&]caseId=/.test(q))location.replace('briefing.html'+q+location.hash)})();
@@ -53,12 +54,12 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;bac
   <div class="top"><h1>🚑 救急ツール</h1><span id="auth-slot"></span></div>
 
   <div class="tool pocket">
-    <div class="hd"><img src="icons/pocket-180.png" alt=""><div><div class="t">ポケット支援ツール</div><div class="d">体重・年齢から薬剤量・物品サイズ・セット・検査値をすぐ参照。ログイン不要・圏外でも開けます。</div></div></div>
+    <div class="hd"><img src="icons/pocket-180.png" alt="" data-icon-tool="pocket"><div><div class="t">ポケット支援ツール</div><div class="d">体重・年齢から薬剤量・物品サイズ・セット・検査値をすぐ参照。ログイン不要・圏外でも開けます。</div></div></div>
     <div class="go"><a class="peds" href="pocket.html?solo=0">小児</a><a class="adult" href="pocket.html?mode=adult&amp;solo=0">成人</a></div>
   </div>
 
   <a class="tool review" href="portal.html">
-    <div class="hd"><img src="icons/review-180.png" alt=""><div><div class="t">小児振り返り <span class="lock">チーム用</span></div><div class="d">ブリーフィング・デブリーフィング・事案検索・ダッシュボード。</div></div></div>
+    <div class="hd"><img src="icons/review-180.png" alt="" data-icon-tool="review"><div><div class="t">小児振り返り <span class="lock">チーム用</span></div><div class="d">ブリーフィング・デブリーフィング・事案検索・ダッシュボード。</div></div></div>
     <span class="open">小児振り返りを開く</span>
   </a>
 
@@ -66,6 +67,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;bac
 
   <p class="note">お気に入り・メモは端末に保存されます。アカウントでログインすると、他の端末とも同期できます。</p>
   <div class="share">ポケット支援ツールだけを配るときのリンク <button type="button" id="copy-solo">コピー</button></div>
+  <div class="share"><a href="icons.html" style="color:var(--peds);font-weight:600;text-decoration:none">🎨 ホーム画面のアイコンを選ぶ（5種類）</a></div>
 </div>
 <script src="js/auth-config.js"></script>
 <script src="js/auth.js"></script>

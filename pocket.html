@@ -11,6 +11,7 @@
 <link rel="apple-touch-icon" href="icons/pocket-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/pocket-192.png">
 <meta name="apple-mobile-web-app-title" content="ポケット">
+<script src="js/icon-style.js"></script>
 <script src="js/solo.js"></script>
 <style>
 :root{
@@ -885,7 +886,7 @@ function renderLib(){
   Feedback.init({api:GAS_API_URL,page:'pocket',pageLabel:'ポケット支援ツール',ctx:()=>{const on=document.querySelector('nav.tabs button.on');const w=document.getElementById('sum-w');
     return {tab:on?TAB[on.dataset.pg]||'':'',mode:S.mode==='adult'?'成人':'小児',weight:w&&/kg/.test(w.textContent)?w.textContent.trim():''}}});
   document.querySelectorAll('section.page').forEach(sec=>{const c=document.createElement('div');c.className='card fb-card';
-    c.innerHTML='<p class="note" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">使ってみて、おかしな表示・分かりにくい所・ほしい機能があれば教えてください。<button type="button" class="fb-open" onclick="Feedback.open()">💬 エラー・質問・要望を送る</button></p>';
+    c.innerHTML='<p class="note" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">使ってみて、おかしな表示・分かりにくい所・ほしい機能があれば教えてください。<button type="button" class="fb-open" onclick="Feedback.open()">💬 エラー・質問・要望を送る</button> <a class="fb-open" href="icons.html" style="text-decoration:none">🎨 アイコンを選ぶ</a></p>';
     sec.appendChild(c)});
 })();
 </script>
