@@ -2113,3 +2113,10 @@ function accAdminUpdate_(ss, p) {
     return { status: "error", message: "不明な操作です" };
   } finally { lock.releaseLock(); }
 }
+
+// メール送信の許可を出す・確かめる（エディタでこの関数を選んで「実行」）。メールは送らない。
+// 許可の画面が出たら「メールの送信」にチェックを入れて「許可」。実行ログに残りの送信数が出れば許可済み
+function allowMail() {
+  Logger.log('メールを送れる残り数（今日）: ' + MailApp.getRemainingDailyQuota());
+  CacheService.getScriptCache().remove('mail_ready');
+}
