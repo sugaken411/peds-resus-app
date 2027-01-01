@@ -12,6 +12,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/home-192.png">
 <meta name="apple-mobile-web-app-title" content="救急ツール">
 <script src="js/icon-style.js"></script>
+<script src="js/version.js"></script>
 <script>
 // 以前はこのアドレスが作戦盤（ブリーフィング）だった。事案番号などが付いた古いリンクは作戦盤へ送る
 (function(){var q=location.search;if(/[?&]caseId=/.test(q))location.replace('briefing.html'+q+location.hash)})();
@@ -68,6 +69,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;bac
 
   <p class="note">お気に入り・メモは端末に保存されます。アカウントでログインすると、他の端末とも同期できます。</p>
   <div class="share">ポケット支援ツールだけを配るときのリンク <button type="button" id="copy-solo">コピー</button></div>
+  <div class="share">アプリの版 <span class="app-version">v21</span></div>
   <div class="share"><a href="icons.html" style="color:var(--peds);font-weight:600;text-decoration:none">🎨 ホーム画面のアイコンを選ぶ（5種類）</a></div>
 </div>
 <script src="js/auth-config.js"></script>

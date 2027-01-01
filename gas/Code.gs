@@ -1,7 +1,10 @@
-// バージョン: V6.65 (メール登録をはじめからオン（ACCOUNT_MAIL=0 で止める）。メール送信の許可が出るまでは管理者の承認で登録)
+// バージョン: V6.66 (マスタ応答に gasVersion を入れる（画面に版を表示）。本番だけにあった一時的な確認用コードを削除)
 // ※このファイルはリポジトリ管理用のミラーです。実際の反映には
 //   script.google.com のプロジェクトに貼り付けて「新しいデプロイ」または
 //   既存デプロイの「新バージョン」として公開する必要があります。
+
+// 画面（ポケットの資料タブ）に「データ処理の版」として出す。このファイルの先頭のバージョンと同じにする
+var GAS_VERSION = 'V6.66';
 
 function sendAdminEmail(subject, body) {
   try {
@@ -1075,6 +1078,7 @@ function getMasterData() {
   // 作戦盤・デブリーフィングが要求する全オブジェクトを絶対に漏らさず返却
   return {
     status: "success",
+    gasVersion: GAS_VERSION,
     masters: { staffList: data.staff, keywordList: data.keywords, hospitalList: data.hospitals, emsList: data.emsList },
     drugs: data.drugs,
     equipment: data.equipment,
