@@ -74,6 +74,7 @@ const files = JSON.parse((sw.match(/const FILES = (\[[^\]]*\])/) || [])[1].repla
 files.forEach(f => ok(fs.existsSync(path.join(ROOT, f)), 'pocket-sw.js の保存一覧にあるファイルがない: ' + f));
 fs.readdirSync(ROOT).filter(f => f.endsWith('.html')).forEach(h => {
   const src = read(h);
+  for (const m of src.matchAll(/app-version">(v[^<]*)</g)) ok(m[1] === ctx.APP_VERSION, `${h} の版の表示（${m[1]}）が js/version.js（${ctx.APP_VERSION}）と違う`);
   for (const m of src.matchAll(/<script[^>]+src="([^"]+)"/g)) if (!/^https?:/.test(m[1])) ok(fs.existsSync(path.join(ROOT, m[1])), `${h} が読むJSがない: ${m[1]}`);
   for (const m of src.matchAll(/<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/script>/g)) { try { new vm.Script(m[1], { filename: h }); } catch (e) { ok(false, `${h} の画面内スクリプトに文法エラー: ${e.message}`); } }
 });
