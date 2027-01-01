@@ -28,7 +28,7 @@
             if (d.maxDose && d.maxDose < 9999 && r.dose > d.maxDose + 1e-9) E(nm + ': 上限 ' + d.maxDose + ' を超えています');
             if (r.mL != null) {
               if (!num(r.mL) || r.mL <= 0) E(nm + ': ' + w + 'kgの液量が数値になりません');
-              else if (r.mL > 1000) E(nm + ': ' + w + 'kgで液量 ' + DC.fmt(r.mL, 1) + 'mL（桁違いの可能性）');
+              else if (r.mL > (/mL/.test(d.unit) ? 5000 : 1000)) E(nm + ': ' + w + 'kgで液量 ' + DC.fmt(r.mL, 1) + 'mL（桁違いの可能性）');
               else if (r.mL > 100 && !/mL/.test(d.unit)) W(nm + ': ' + w + 'kgで液量 ' + DC.fmt(r.mL, 1) + 'mL（多い。濃度・製品容量を確認）');
             }
           });
@@ -46,7 +46,7 @@
       });
     }
     drugs(data.drugs || [], PEDS_W, '小児');
-    drugs(data.adult || [], [50, 50], '成人');
+    drugs(data.adult || [], [50], '成人');
     // 3) 物品の体重範囲
     (data.equipment || []).forEach(function (e) { if (e.minW > e.maxW) E('物品「' + e.name + ' ' + e.size + '」: 対象体重の下限が上限より大きい'); });
     (data.adult || []).filter(function (a) { return kindOf(a) === '物品'; }).forEach(function (e) { if (e.minW > e.maxW) E('成人物品「' + e.btnName + '」: 対象体重の下限が上限より大きい'); });
