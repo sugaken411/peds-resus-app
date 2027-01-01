@@ -276,7 +276,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
   <details class="acc" id="user-acc"><summary>⭐ お気に入り・メモ<span class="cnt" id="user-cnt"></span></summary><div class="acc-body" id="user-area"></div></details>
   <details class="acc" id="chg-acc"><summary>🆕 最近のマスタ変更<span class="cnt" id="chg-cnt"></span></summary><div class="acc-body" id="chg-area"></div></details>
   <details class="acc" id="src-acc"><summary>🗂 データの出どころ・編集<span class="cnt">管理</span></summary><div class="acc-body" id="src-area"></div></details>
-  <div class="card"><p class="note">データは作戦盤と同じマスタ（スプレッドシート）から読み込んでいます。<span id="sync-time"></span><br><span style="font-size:.75rem">アプリの版 <span class="app-version">v22</span>・データ処理の版 <span id="gas-ver">--</span></span>
+  <div class="card"><p class="note">データは作戦盤と同じマスタ（スプレッドシート）から読み込んでいます。<span id="sync-time"></span><br><span style="font-size:.75rem">アプリの版 <span class="app-version">v23</span>・データ処理の版 <span id="gas-ver">--</span></span>
     <button class="chip" onclick="reloadMaster()" style="margin-left:6px">再読込</button></p></div>
 </section>
 </main>
@@ -296,6 +296,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 <script src="js/master-guard.js"></script>
 <script src="js/scores-index.js"></script>
 <script src="js/feedback.js"></script>
+<script src="js/item-posts.js"></script>
 <script src="js/auth-config.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/signup-nudge.js"></script>
@@ -603,6 +604,8 @@ const contRate=(d,s,w)=>DrugCalc.contRate(d,s,w);
 function badges(x){return (x.approved===false?'<span class="badge no">院内未採用</span>':'')+(x.stocked===false?'<span class="badge warn">常備なし</span>':'')+chgBadge(x.chg)}
 // マスタの最近の変更（GAS が30日以内の量・サイズの変更と確認待ちに付ける）。確認待ち=別の管理者がまだ確かめていない
 function chgBadge(c){if(!c)return '';const d=String(c.date||'').replace(/^\d{4}\//,'').replace(/^0/,'').replace('/0','/');return c.pending?`<span class="badge warn" title="量・サイズの変更を別の管理者がまだ確認していません">⏳確認待ち ${esc(d)}</span>`:`<span class="badge chg" title="最近、量・サイズが変わりました">🆕変更 ${esc(d)}</span>`}
+// 意見・根拠の投稿（js/item-posts.js）。表ID: 成人データ=A、小児の持続薬=C、単発薬=S、物品=E
+function postsHtml(d){if(!window.ItemPosts)return '';const t=M.adult.includes(d)?'A':(d.type==='持続薬'?'C':'S');return ItemPosts.html(d.posts,t,d.btnName||d.name,!!(d.chg&&d.chg.pending))}
 function chgHtml(c){if(!c||!c.items)return '';return `<div class="chgbox">${c.pending?'⏳ <b>確認待ちの変更があります。</b>別の管理者がまだ確かめていません。使う前に量を確かめてください。':'🆕 最近の変更'}${c.items.map(x=>`<br>${esc(x.date)} ${esc(x.field)}: ${esc(x.before||'（空）')} → <b>${esc(x.after||'（空）')}</b>${x.pending?'（確認待ち）':''}`).join('')}</div>`}
 function rangeVal(fn,unit,dp){ // mid値 + 幅
   const m=fn(W.mid);if(m==null)return '';const showR=W.hi-W.lo>0.05;let small='';
@@ -706,7 +709,7 @@ function compareHtml(d){const L=compareList(d);if(!L.length)return '';
   return `<div class="cmp" onclick="event.stopPropagation()"><div class="ct">⚖️ 資料ごとの量（${W.mid>0?fmt(W.mid,1)+' kgで計算':'体重を入れると計算'}）</div>${L.map(e=>`<div class="cr"><span class="cs">${esc(e.src)}</span><span>${esc(e.txt)}</span><span class="cv">${compareDose(d,e.txt,W.mid)}</span></div>`).join('')}<div class="note">上の「標準」はシートの設定量。資料で量が違うときは、ここで見比べて決めてください</div></div>`}
 function isOld(){return S.mode==='adult'&&W.ageY>=65}
 function oldBadge(d){return S.mode==='adult'&&oldNote(d)?'<span class="badge warn">高齢者は注意</span>':''}
-function oldHtml(d){const t=oldNote(d);return (t&&isOld()?`<div class="old">👴 ${esc(W.ageText?W.ageText.replace(/（.*?）/,''):'65歳以上')}: ${esc(t)}</div>`:'')+chgHtml(d.chg)}
+function oldHtml(d){const t=oldNote(d);return (t&&isOld()?`<div class="old">👴 ${esc(W.ageText?W.ageText.replace(/（.*?）/,''):'65歳以上')}: ${esc(t)}</div>`:'')+chgHtml(d.chg)+postsHtml(d)}
 // 資料の本文が改行で区切られていれば、段階ごとの箱と矢印で出す（「見出し: 本文」の見出しは太字）
 function flowHtml(t){const L=String(t||'').split(/\n+/).map(x=>x.trim()).filter(Boolean);if(L.length<2)return esc(t);
   return '<div class="flow">'+L.map(x=>{const m=x.match(/^([^:：]{1,28})[:：]\s*([\s\S]*)$/);return `<div class="fstep">${m?`<b>${esc(m[1])}</b>${esc(m[2])}`:esc(x)}</div>`}).join('<div class="farrow">↓</div>')+'</div>'}
@@ -776,7 +779,7 @@ function equipItem(gr){
   const st=fits.find(e=>e.approved===false||e.stocked===false);
   const pk=memoPeek('e',gr.name);
   return `<div class="item" onclick="this.classList.toggle('open')"><div class="nm">${esc(gr.name)}${st?badges(Object.assign({},st,{chg:null})):''}${chgBadge((gr.rows.find(e=>e.chg&&e.chg.pending)||gr.rows.find(e=>e.chg)||{}).chg)}${starBtn('e',gr.name)}${pickBtn('e',gr.name)}</div><div class="val"><div class="sizes">${sizes}</div></div>
-    <div class="sub">${esc(gr.category||'')}${fits.length>1&&W.mid>0?' ・ 塗りつぶしが標準体重のサイズ、他は幅の範囲':''}${pk?' ・ '+pk:''}</div>${bb?`<div class="fx">${bb}</div>`:''}${cc.length?`<div class="warn" style="grid-column:1/-1">⚠️ 体重基準のサイズですが ${cc.join('・')} から外れています。体格を確認</div>`:''}<div class="why">${why}${refsHtml({mode:gr.rows[0].mode,row:gr.rows[0].row,refs:{pi:(gr.rows.find(e=>e.refs&&e.refs.pi)||{refs:{}}).refs.pi,ids:[...new Set(gr.rows.flatMap(e=>(e.refs&&e.refs.ids)||[]))]}},true)}${memoBox('e',gr.name)}</div></div>`;
+    <div class="sub">${esc(gr.category||'')}${fits.length>1&&W.mid>0?' ・ 塗りつぶしが標準体重のサイズ、他は幅の範囲':''}${pk?' ・ '+pk:''}</div>${bb?`<div class="fx">${bb}</div>`:''}${cc.length?`<div class="warn" style="grid-column:1/-1">⚠️ 体重基準のサイズですが ${cc.join('・')} から外れています。体格を確認</div>`:''}<div class="why">${why}${refsHtml({mode:gr.rows[0].mode,row:gr.rows[0].row,refs:{pi:(gr.rows.find(e=>e.refs&&e.refs.pi)||{refs:{}}).refs.pi,ids:[...new Set(gr.rows.flatMap(e=>(e.refs&&e.refs.ids)||[]))]}},true)}${memoBox('e',gr.name)}</div>${window.ItemPosts?ItemPosts.html((gr.rows.find(e=>e.posts)||{}).posts,M.adult.includes(gr.rows[0])?'A':'E',gr.name,!!gr.rows.find(e=>e.chg&&e.chg.pending)):''}</div>`;
 }
 
 // ---------- CPA ----------
@@ -909,6 +912,7 @@ function renderLib(){
 // エラー・質問・要望フォーム（js/feedback.js）。各タブの下にボタン、各項目の詳細にリンク
 (function(){if(!window.Feedback)return;
   const TAB={input:'基本情報',calc:'計算',sets:'セット',search:'検索',lib:'資料'};
+  if(window.ItemPosts)ItemPosts.init({api:GAS_API_URL});
   Feedback.init({api:GAS_API_URL,page:'pocket',pageLabel:'ポケット支援ツール',ctx:()=>{const on=document.querySelector('nav.tabs button.on');const w=document.getElementById('sum-w');
     return {tab:on?TAB[on.dataset.pg]||'':'',mode:S.mode==='adult'?'成人':'小児',weight:w&&/kg/.test(w.textContent)?w.textContent.trim():''}}});
   document.querySelectorAll('section.page').forEach(sec=>{const c=document.createElement('div');c.className='card fb-card';

@@ -88,6 +88,7 @@ a.lk{color:var(--ac)}
         <button class="btn" onclick="openNew()">＋ 行を追加</button>
         <button class="btn ghost" onclick="openHistory()">🕘 変更履歴</button>
         <button class="btn ghost" id="pendBtn" onclick="openHistory(0,true)" style="display:none"></button>
+        <button class="btn ghost" id="postBtn" onclick="openPosts()">💬 意見・根拠</button>
         <a class="lk small" id="sheetLink" target="_blank" rel="noopener">シートで開く ↗</a>
         <a class="lk small" id="accLink" href="accounts.html" style="display:none">👥 アカウント管理</a>
         <span class="note" id="count"></span>
@@ -150,7 +151,7 @@ async function loadTable(id){
   document.getElementById('tabs').innerHTML=T.tables.map(t=>`<button class="chip ${t.id===id?'on':''}" onclick="loadTable('${t.id}')">${esc(t.label)}</button>`).join('');
   document.getElementById('accLink').style.display=r.role==='上位管理者'?'':'none';
   document.getElementById('sheetLink').href=`https://docs.google.com/spreadsheets/d/${T.book}/edit#gid=${T.gid}`;
-  renderList(); refreshPending();
+  renderList(); refreshPending(); refreshPosts();
   if(want.row){const rw=T.rows.find(x=>x.r===want.row);want.row=0;if(rw)openEdit(rw.r)}
 }
 
@@ -364,6 +365,33 @@ async function confirmChg(ids){
   if(r.status!=='success'){toast(r.message||'確認できませんでした');return}
   toast(r.done+'件を確認しました'+(r.own?'（自分の変更 '+r.own+'件は確認できません）':''));
   refreshPending();openHistory.apply(null,openHistory.last||[]);
+}
+// ポケットから届いた意見・根拠（「マスタへの意見」シート）。公開・採用にすると、その項目を開いたときに内容が出る（投稿者は出ない）
+const POST_STATES=['確認中','公開','採用','不採用','非表示'];
+async function refreshPosts(){
+  let r;try{r=await api({action:'post_list',open:1})}catch(e){return}
+  const b=document.getElementById('postBtn');if(!b||r.status!=='success')return;
+  b.textContent='💬 意見・根拠'+(r.open?' 確認中 '+r.open+'件':'');b.className='btn'+(r.open?' warn':' ghost');
+}
+async function openPosts(){
+  const box=document.getElementById('hist');
+  box.innerHTML=`<h3>💬 意見・根拠<button class="x" onclick="show('hist',false)">×</button></h3><p class="note">読み込み中…</p>`;show('hist');
+  let r;try{r=await api({action:'post_list'})}catch(e){r={status:'error',message:'通信できませんでした'}}
+  if(r.status!=='success'){box.querySelector('.note').outerHTML='<p class="err">'+esc(r.message)+'</p>';return}
+  const items=r.items||[];
+  let h=`<h3>💬 意見・根拠<button class="x" onclick="show('hist',false)">×</button></h3><p class="note">ポケットの各項目から、ログインした人が送ったものです（新しい順）。「公開」「採用」にすると、その項目を開いたときに内容と管理者メモが出ます。送った人の名前は出ません。患者情報が書かれていたら「非表示」にしてください。量を変えるときは、その項目を編集して理由に出典を書いてください。</p>`;
+  if(!items.length)h+='<p class="note" style="margin-top:8px">まだ投稿はありません。</p>';
+  h+='<div class="hist"><table>'+items.map(x=>{const u=/^https:\/\/[^\s"'<>]+$/.test(x['出典URL']||'')?x['出典URL']:'';
+    return `<tr><td><div class="small">${esc(x['日時'])} ・ ${esc(x['投稿者'])}${x['所属']?'（'+esc(x['所属'])+(x['職種']?'・'+esc(x['職種']):'')+'）':''}</div><div><span class="badge">${esc(x.tableLabel)}</span> <b>${esc(x['名前'])}</b> ・ ${esc(x['種類'])} ・ <b>${esc(x['状態'])}</b></div><div class="small" style="white-space:pre-wrap">${esc(x['内容'])}</div>${u?`<div class="small"><a class="lk" href="${esc(u)}" target="_blank" rel="noopener noreferrer">出典を開く ↗</a></div>`:''}
+    <div class="small" style="margin-top:4px"><input type="text" id="pm${x._r}" maxlength="500" placeholder="管理者メモ（公開すると表示）" value="${esc(x['管理者メモ']||'')}" style="width:100%"></div>
+    <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px">${POST_STATES.map(st=>`<button class="chip ${x['状態']===st?'on':''}" onclick="setPost(${x._r},'${st}')">${st}</button>`).join('')}</div>${x['対応者']?`<div class="small note">対応: ${esc(x['対応者'])} ${esc(x['対応日時'])}</div>`:''}</td></tr>`}).join('')+'</table></div>';
+  box.innerHTML=h;
+}
+async function setPost(id,st){
+  const memo=(document.getElementById('pm'+id)||{}).value||'';
+  let r;try{r=await api({action:'post_update',id:id,state:st,memo:memo})}catch(e){r={status:'error',message:'通信できませんでした'}}
+  if(r.status!=='success'){toast(r.message||'変えられませんでした');return}
+  toast('「'+st+'」にしました。ポケットには次に開いたときに反映されます');refreshPosts();openPosts();
 }
 function backTo(k){
   const x=openHistory.items[k];const i=col(x['項目']);
